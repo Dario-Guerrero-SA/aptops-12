@@ -1,1183 +1,340 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AptOps 12 — Team Viewer (Read-Only)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-          },
-        },
-      },
-    };
-  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hygge House Downtown — Operations Viewer</title>
   <style>
-    ::-webkit-scrollbar {
-      width: 7px;
-      height: 7px;
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #0f172a;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --low: #475569; --low-bg: #f1f5f9;
+      --normal: #1d4ed8; --normal-bg: #dbeafe;
+      --high: #c2410c; --high-bg: #ffedd5;
+      --critical: #b91c1c; --critical-bg: #fee2e2;
     }
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
-    }
-
-    @media print {
-      .no-print {
-        display: none !important;
-      }
-      body {
-        background: #ffffff !important;
-        color: #0f172a !important;
-      }
-      .print-only-container {
-        box-shadow: none !important;
-        border: none !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        max-width: 100% !important;
-      }
-    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 64px; }
+    header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .brand h1 { margin: 0; font-size: 24px; display: flex; align-items: center; gap: 10px; }
+    .badge-ro { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 9px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .stat .k { font-size: 12px; color: var(--muted); }
+    .stat .v { font-size: 28px; font-weight: 800; margin-top: 4px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 18px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .row:last-child { margin-bottom: 0; }
+    .chip { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .space-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; min-width: 84px; text-align: center; }
+    .space-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .grid-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+    .sec-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin: 10px 0 6px; }
+    input[type="search"] { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-width: 220px; font-size: 14px; }
+    .tasks { display: grid; gap: 12px; }
+    .task { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; }
+    .task.done { background: #f8fafc; border-color: #cbd5e1; }
+    .check { width: 28px; height: 28px; border-radius: 999px; border: 2px solid #94a3b8; display: grid; place-items: center; font-weight: 800; margin-top: 2px; }
+    .task.done .check { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #f1f5f9; color: #0f172a; }
+    .prio-low { background: var(--low-bg); color: var(--low); }
+    .prio-normal { background: var(--normal-bg); color: var(--normal); }
+    .prio-high { background: var(--high-bg); color: var(--high); }
+    .prio-critical { background: var(--critical-bg); color: var(--critical); }
+    .status-done { background: var(--ok-bg); color: var(--ok); }
+    .status-open { background: #fef3c7; color: #92400e; }
+    .title { margin: 0 0 6px; font-size: 17px; font-weight: 750; }
+    .task.done .title { text-decoration: line-through; color: #475569; }
+    .notes { margin: 0 0 10px; color: #334155; font-size: 14px; white-space: pre-wrap; }
+    .meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; }
+    .media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+    .media-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: #fff; }
+    .media-box h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .media-box img, .media-box iframe { width: 100%; max-height: 240px; object-fit: cover; border-radius: 8px; border: 0; background: #f1f5f9; }
+    .media-link { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #0f172a; }
+    dialog { border: 1px solid var(--line); border-radius: 16px; max-width: 780px; width: 94vw; padding: 20px; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 12px; overflow: auto; font-size: 12px; }
+    @media print { .no-print, .btn, .panel { display: none !important; } body { background: #fff; } }
   </style>
 </head>
-<body class="bg-[#f6f7f9] text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-950">
-  <div id="app" class="min-h-screen flex flex-col"></div>
-
-  <!-- Media Lightbox Modal -->
-  <div id="media-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="media-modal-title">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full overflow-hidden flex flex-col max-h-[90vh]">
-      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="media-modal-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 shrink-0"></span>
-          <h3 id="media-modal-title" class="text-sm sm:text-base font-semibold text-slate-900 truncate"></h3>
-        </div>
-        <button id="close-media-modal" type="button" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition" aria-label="Close media preview">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>Hygge House Downtown <span class="badge-ro">Read-Only Team Viewer</span></h1>
+        <div class="sub" id="syncStatus">SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV</div>
       </div>
-      <div id="media-modal-body" class="p-4 sm:p-6 overflow-y-auto flex items-center justify-center bg-slate-900/5 min-h-[260px]"></div>
-      <div id="media-modal-footer" class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2"></div>
-    </div>
+      <div class="row no-print" style="margin:0">
+        <button class="btn" id="refreshBtn">Refresh Sheet</button>
+        <button class="btn primary" id="reportBtn">Generate Report</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="stat"><div class="k">Open Items</div><div class="v" id="statOpen">0</div></div>
+      <div class="stat"><div class="k">Done Items</div><div class="v" id="statDone">0</div></div>
+      <div class="stat"><div class="k">Media Links</div><div class="v" id="statMedia">0</div></div>
+      <div class="stat"><div class="k">Total Tasks</div><div class="v" id="statTotal">0</div></div>
+    </section>
+
+    <section class="panel no-print">
+      <div class="row">
+        <button class="chip active" data-dept="All">All Departments</button>
+        <button class="chip" data-dept="Maintenance">Maintenance</button>
+        <button class="chip" data-dept="Cleaning">Cleaning</button>
+        <button class="chip" data-dept="Purchases">Purchases</button>
+        <button class="chip" data-dept="Other">Other</button>
+        <span style="flex:1"></span>
+        <button class="chip active" data-status="All">All</button>
+        <button class="chip" data-status="Open">Open</button>
+        <button class="chip" data-status="Done">Done</button>
+        <input type="search" id="searchInput" placeholder="Search ID, tasks, notes..." />
+      </div>
+
+      <div class="sec-label">Apartments (SJ 1–SJ 12)</div>
+      <div class="grid-spaces" id="aptGrid"></div>
+
+      <div class="sec-label">Building Spaces</div>
+      <div class="grid-spaces" id="spaceGrid"></div>
+    </section>
+
+    <section class="tasks" id="tasksList"></section>
   </div>
 
-  <!-- Report Generator Modal -->
-  <div id="report-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/55 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
-      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 no-print">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl bg-teal-800 text-white flex items-center justify-center">
-            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
-          </div>
-          <div>
-            <h2 id="report-modal-title" class="text-lg font-semibold text-slate-900">Operations Summary Report</h2>
-            <p class="text-xs text-slate-600">Read-only report across apartments, building spaces, and departments</p>
-          </div>
-        </div>
-        <button id="close-report-modal" type="button" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition" aria-label="Close report">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-
-      <!-- Report Filters -->
-      <div class="px-6 py-3.5 bg-white border-b border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
-        <div>
-          <label for="report-space-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Apartment / Space</label>
-          <select id="report-space-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
-            <option value="ALL">All Spaces (12 Apts + 7 Building)</option>
-          </select>
-        </div>
-        <div>
-          <label for="report-dept-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Department</label>
-          <select id="report-dept-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
-            <option value="ALL">All Departments</option>
-            <option value="Maintenance">Maintenance</option>
-            <option value="Cleaning">Cleaning</option>
-            <option value="Purchases">Purchases</option>
-            <option value="Other">Other</option>
-          </select>
-        </div>
-        <div>
-          <label for="report-status-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Status</label>
-          <select id="report-status-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
-            <option value="ALL">All Items (Open &amp; Done)</option>
-            <option value="OPEN">Open Only</option>
-            <option value="DONE">Done Only</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Report Body -->
-      <div id="report-content" class="flex-1 overflow-y-auto p-6 space-y-6 bg-white"></div>
-
-      <!-- Report Actions -->
-      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 no-print">
-        <span id="report-feedback" class="text-xs font-semibold text-teal-800"></span>
-        <div class="flex flex-wrap items-center gap-2.5 ml-auto">
-          <button id="copy-report-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-800 border border-slate-300 hover:bg-slate-100 transition">
-            <i data-lucide="copy" class="w-4 h-4"></i>
-            Copy Summary
-          </button>
-          <button id="export-csv-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-800 border border-slate-300 hover:bg-slate-100 transition">
-            <i data-lucide="download" class="w-4 h-4"></i>
-            Export CSV
-          </button>
-          <button id="print-report-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-800 text-white hover:bg-teal-900 transition">
-            <i data-lucide="printer" class="w-4 h-4"></i>
-            Print / Save PDF
-          </button>
-        </div>
+  <dialog id="reportDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <h3 style="margin:0">Hygge House Downtown — Report</h3>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="copyReportBtn">Copy Text</button>
+        <button class="btn" onclick="window.print()">Print / PDF</button>
+        <button class="btn" id="closeReportBtn">Close</button>
       </div>
     </div>
-  </div>
+    <pre id="reportText"></pre>
+  </dialog>
 
   <script>
-    /**
-     * =========================================================================
-     * APTOPS 12 — READ-ONLY TEAM VIEWER CONFIGURATION
-     * =========================================================================
-     * 1. Leave GOOGLE_SHEET_CSV_URL empty ("") to load from the TASKS array below.
-     * 2. Or paste a published Google Sheet CSV URL to update the team live
-     *    without re-uploading this HTML file.
-     *
-     * Expected Google Sheet CSV columns (header row):
-     * id, space, department, priority, status, title, notes, updatedAt, media
-     * Where `media` can be a JSON array or pipe-separated entries:
-     *   photo|Label|https://... || video|Label|https://...
-     */
-    const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSiKsT_ECMkzYxFgsWbfIOSNhKTdc0fMyyHm8S-wUPE2iK9gjASP0c2SzT6H1e1Ms3xyZGXl1TcxseP/pub?gid=0&single=true&output=csv';
+    const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSiKsT_ECMkzYxFgsWbfIOSNhKTdc0fMyyHm8S-wUPE2iK9gjASP0c2SzT6H1e1Ms3xyZGXl1TcxseP/pub?gid=0&single=true&output=csv";
 
-    const APARTMENTS = Array.from({ length: 12 }, (_, idx) => {
-      const num = String(idx + 1).padStart(2, '0');
-      return { id: `Apt ${num}`, label: `Apt ${num}`, short: num, group: 'Apartment' };
-    });
+    const APTS = Array.from({ length: 12 }, (_, i) => `SJ ${i + 1}`);
+    const BUILDING_SPACES = ["Ground Floor", "2nd Floor", "3rd Floor", "4th Floor", "5th Floor", "Lift", "Storage"];
+    const ALL_SPACES = ["All", ...APTS, ...BUILDING_SPACES];
 
-    const BUILDING_SPACES = [
-      { id: 'Ground Floor', label: 'Ground Floor', short: 'G', group: 'Building' },
-      { id: '2nd Floor', label: '2nd Floor', short: '2F', group: 'Building' },
-      { id: '3rd Floor', label: '3rd Floor', short: '3F', group: 'Building' },
-      { id: '4th Floor', label: '4th Floor', short: '4F', group: 'Building' },
-      { id: '5th Floor', label: '5th Floor', short: '5F', group: 'Building' },
-      { id: 'Lift', label: 'Lift', short: 'Lift', group: 'Building' },
-      { id: 'Storage', label: 'Storage', short: 'Store', group: 'Building' },
-    ];
+    let state = { dept: "All", status: "All", space: "All", q: "", tasks: [] };
 
-    const ALL_SPACES = [...APARTMENTS, ...BUILDING_SPACES];
-    const DEPARTMENTS = ['Maintenance', 'Cleaning', 'Purchases', 'Other'];
-
-    const DEPT_STYLES = {
-      Maintenance: {
-        badge: 'bg-amber-50 text-amber-900 border-amber-300',
-        dot: 'bg-amber-600',
-        pillActive: 'bg-amber-700 text-white border-amber-700',
-        icon: 'wrench',
-      },
-      Cleaning: {
-        badge: 'bg-sky-50 text-sky-900 border-sky-300',
-        dot: 'bg-sky-600',
-        pillActive: 'bg-sky-700 text-white border-sky-700',
-        icon: 'sparkles',
-      },
-      Purchases: {
-        badge: 'bg-violet-50 text-violet-900 border-violet-300',
-        dot: 'bg-violet-600',
-        pillActive: 'bg-violet-700 text-white border-violet-700',
-        icon: 'shopping-bag',
-      },
-      Other: {
-        badge: 'bg-slate-100 text-slate-800 border-slate-300',
-        dot: 'bg-slate-600',
-        pillActive: 'bg-slate-900 text-white border-slate-900',
-        icon: 'layers',
-      },
-    };
-
-    const PRIORITY_STYLES = {
-      Urgent: 'bg-rose-50 text-rose-900 border-rose-300',
-      Normal: 'bg-slate-100 text-slate-700 border-slate-300',
-      Low: 'bg-emerald-50 text-emerald-900 border-emerald-300',
-    };
-
-    // Clean inline TASKS array (edit this directly if not using Google Sheet CSV)
-    const TASKS = [
-      {
-        id: 't-01',
-        space: 'Apt 01',
-        department: 'Maintenance',
-        priority: 'Urgent',
-        status: 'Open',
-        title: 'Kitchen sink mixer slow drip & aerator check',
-        notes: 'Inspect cartridge seal before next check-in. Reference video attached.',
-        updatedAt: '2026-12-18 14:20',
-        media: [
-          { type: 'video', label: 'Drip walkthrough (YouTube)', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
-        ],
-      },
-      {
-        id: 't-02',
-        space: 'Apt 02',
-        department: 'Cleaning',
-        priority: 'Normal',
-        status: 'Done',
-        title: 'Deep clean & linen staging completed',
-        notes: 'Balcony glass polished and welcome kit placed on island.',
-        updatedAt: '2026-12-18 11:05',
-        media: [],
-      },
-      {
-        id: 't-03',
-        space: 'Apt 05',
-        department: 'Purchases',
-        priority: 'Normal',
-        status: 'Open',
-        title: 'Order 2 blackout roller blinds (148 cm)',
-        notes: 'Match warm off-white fabric used in Apt 04.',
-        updatedAt: '2026-12-17 17:40',
-        media: [],
-      },
-      {
-        id: 't-04',
-        space: 'Ground Floor',
-        department: 'Cleaning',
-        priority: 'Urgent',
-        status: 'Open',
-        title: 'Lobby entrance mat & glass doors polish',
-        notes: 'Remove rainwater marks and mop tile apron.',
-        updatedAt: '2026-12-18 09:15',
-        media: [],
-      },
-      {
-        id: 't-05',
-        space: 'Lift',
-        department: 'Maintenance',
-        priority: 'Urgent',
-        status: 'Open',
-        title: 'Cabin LED panel flicker & door sensor check',
-        notes: 'Technician scheduled; keep Drive inspection clip attached for reference.',
-        updatedAt: '2026-12-18 15:00',
-        media: [
-          { type: 'video', label: 'Lift door clip (Drive example)', url: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view' },
-        ],
-      },
-      {
-        id: 't-06',
-        space: 'Storage',
-        department: 'Purchases',
-        priority: 'Normal',
-        status: 'Done',
-        title: 'Restock trash bags, dish tabs & spare bulbs',
-        notes: 'Labeled on Shelf B2.',
-        updatedAt: '2026-12-16 16:30',
-        media: [],
-      },
-      {
-        id: 't-07',
-        space: '3rd Floor',
-        department: 'Other',
-        priority: 'Low',
-        status: 'Open',
-        title: 'Replace corridor fire-exit sign backing',
-        notes: 'Verify illumination stays active on battery test.',
-        updatedAt: '2026-12-17 10:10',
-        media: [],
-      },
-      {
-        id: 't-08',
-        space: '5th Floor',
-        department: 'Maintenance',
-        priority: 'Normal',
-        status: 'Open',
-        title: 'Stairwell landing sensor light adjustment',
-        notes: 'Extend timer from 30s to 90s.',
-        updatedAt: '2026-12-18 08:45',
-        media: [],
-      },
-    ];
-
-    const state = {
-      items: [],
-      dataSourceLabel: 'Inline TASKS',
-      loadError: '',
-      selectedSpace: 'ALL',     // 'ALL' or any space.id
-      selectedDept: 'ALL',      // 'ALL' or department
-      selectedStatus: 'ALL',    // 'ALL' | 'OPEN' | 'DONE'
-      searchQuery: '',
-      localDemoEnabled: false,  // Clearly labeled: NOT saved to the live site
-      localDemoOverrides: {},   // { [id]: 'Open' | 'Done' }
-    };
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function getEffectiveStatus(item) {
-      if (state.localDemoEnabled && Object.prototype.hasOwnProperty.call(state.localDemoOverrides, item.id)) {
-        return state.localDemoOverrides[item.id];
+    function normalizeSpace(raw) {
+      const s = String(raw || "").trim();
+      const aptMatch = s.match(/^(?:apt|sj)\s*0?(\d{1,2})$/i);
+      if (aptMatch) {
+        const n = Number(aptMatch[1]);
+        if (n >= 1 && n <= 12) return `SJ ${n}`;
       }
-      return item.status === 'Done' ? 'Done' : 'Open';
+      return s || "Other";
     }
 
-    function isItemDone(item) {
-      return getEffectiveStatus(item) === 'Done';
+    function normalizePriority(raw) {
+      const p = String(raw || "Normal").trim().toLowerCase();
+      if (p.startsWith("crit")) return "Critical";
+      if (p.startsWith("hi")) return "High";
+      if (p.startsWith("lo")) return "Low";
+      return "Normal";
     }
 
-    // Parse Google Drive, YouTube, Vimeo, or direct image/video links
-    function parseMediaUrl(rawUrl) {
-      const url = (rawUrl || '').trim();
-      if (!url) return null;
-
-      try {
-        const u = new URL(url);
-        if (!['http:', 'https:'].includes(u.protocol)) return null;
-
-        // Google Drive file link: /file/d/<ID>/view or ?id=<ID>
-        const driveMatch = u.hostname.includes('drive.google.com')
-          ? (u.pathname.match(/\/file\/d\/([^/]+)/) || [null, u.searchParams.get('id')])
-          : null;
-        if (driveMatch && driveMatch[1]) {
-          const fileId = driveMatch[1];
-          return {
-            kind: 'gdrive',
-            embedUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
-            imageUrl: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
-            originalUrl: url,
-          };
-        }
-
-        // YouTube
-        let ytId = null;
-        if (u.hostname.includes('youtube.com')) {
-          if (u.pathname === '/watch') ytId = u.searchParams.get('v');
-          else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/')) {
-            ytId = u.pathname.split('/')[2];
-          }
-        } else if (u.hostname === 'youtu.be') {
-          ytId = u.pathname.replace('/', '');
-        }
-        if (ytId) {
-          return {
-            kind: 'youtube',
-            embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}`,
-            originalUrl: url,
-          };
-        }
-
-        // Vimeo
-        if (u.hostname.includes('vimeo.com')) {
-          const parts = u.pathname.split('/').filter(Boolean);
-          const id = parts[parts.length - 1];
-          if (id && /^\d+$/.test(id)) {
-            return {
-              kind: 'vimeo',
-              embedUrl: `https://player.vimeo.com/video/${encodeURIComponent(id)}`,
-              originalUrl: url,
-            };
-          }
-        }
-
-        // Direct video
-        if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(u.pathname)) {
-          return { kind: 'video', videoUrl: url, originalUrl: url };
-        }
-
-        // Direct image
-        if (/\.(jpg|jpeg|png|gif|webp|avif)(\?.*)?$/i.test(u.pathname)) {
-          return { kind: 'image', imageUrl: url, originalUrl: url };
-        }
-
-        return { kind: 'link', originalUrl: url };
-      } catch {
-        return null;
-      }
+    function normalizeStatus(raw) {
+      const s = String(raw || "Open").trim().toLowerCase();
+      return ["done", "completed", "complete", "checked", "true", "yes"].includes(s) ? "Done" : "Open";
     }
 
-    // Minimal CSV parser supporting quoted fields
-    function parseCsv(csvText) {
+    function parseCSV(text) {
       const rows = [];
-      let row = [];
-      let field = '';
-      let inQuotes = false;
-
-      for (let i = 0; i < csvText.length; i++) {
-        const ch = csvText[i];
-        const next = csvText[i + 1];
-        if (inQuotes) {
-          if (ch === '"' && next === '"') {
-            field += '"';
-            i++;
-          } else if (ch === '"') {
-            inQuotes = false;
-          } else {
-            field += ch;
-          }
-        } else if (ch === '"') {
-          inQuotes = true;
-        } else if (ch === ',') {
-          row.push(field);
-          field = '';
-        } else if (ch === '\n' || ch === '\r') {
-          if (ch === '\r' && next === '\n') i++;
-          row.push(field);
-          if (row.some((c) => c.trim() !== '')) rows.push(row);
-          row = [];
-          field = '';
-        } else {
-          field += ch;
+      let cur = "", row = [], inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i + 1];
+        if (ch === '"' && inQuotes && next === '"') { cur += '"'; i++; continue; }
+        if (ch === '"') { inQuotes = !inQuotes; continue; }
+        if (ch === "," && !inQuotes) { row.push(cur.trim()); cur = ""; continue; }
+        if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cur.trim());
+          if (row.some(Boolean)) rows.push(row);
+          row = []; cur = ""; continue;
         }
+        cur += ch;
       }
-      if (field.length > 0 || row.length > 0) {
-        row.push(field);
-        if (row.some((c) => c.trim() !== '')) rows.push(row);
-      }
-      return rows;
+      if (cur.length || row.length) { row.push(cur.trim()); if (row.some(Boolean)) rows.push(row); }
+      if (!rows.length) return [];
+      const headers = rows[0].map(h => h.toLowerCase().replace(/\s+/g, ""));
+      return rows.slice(1).map((r, idx) => {
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = r[i] || "");
+        return {
+          id: obj.id || `TASK-${idx + 1}`,
+          space: normalizeSpace(obj.space),
+          department: obj.department || "Other",
+          priority: normalizePriority(obj.priority),
+          status: normalizeStatus(obj.status),
+          title: obj.title || "(Untitled)",
+          notes: obj.notes || "",
+          updatedAt: obj.updatedat || obj.updated || "",
+          media: obj.media || "",
+          afterMedia: obj.aftermedia || obj.after || "",
+          completedAt: obj.completedat || obj.completed || ""
+        };
+      });
     }
 
-    function parseMediaCell(rawMedia) {
-      if (!rawMedia) return [];
-      const trimmed = String(rawMedia).trim();
-      if (!trimmed) return [];
-      if (trimmed.startsWith('[')) {
-        try {
-          const arr = JSON.parse(trimmed);
-          return Array.isArray(arr) ? arr : [];
-        } catch {
-          return [];
+    function driveIdFromUrl(url) {
+      const m = String(url || "").match(/\/d\/([a-zA-Z0-9_-]+)|[?&]id=([a-zA-Z0-9_-]+)/);
+      return m ? (m[1] || m[2]) : null;
+    }
+
+    function splitUrls(raw) {
+      return String(raw || "").split(/[\n,|;]+/).map(s => s.trim()).filter(Boolean);
+    }
+
+    function renderMediaBox(label, rawUrls) {
+      const urls = splitUrls(rawUrls);
+      if (!urls.length) return `<div class="media-box"><h4>${label}</h4><div class="meta">None attached</div></div>`;
+      const items = urls.map(u => {
+        const yt = u.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
+        if (yt) {
+          return `<iframe src="https://www.youtube.com/embed/${yt[1]}" allowfullscreen></iframe><a class="media-link" href="${u}" target="_blank" rel="noopener">Open video</a>`;
         }
-      }
-      return trimmed
-        .split('||')
-        .map((part, idx) => {
-          const [type, label, url] = part.split('|').map((s) => (s || '').trim());
-          if (!url) return null;
-          return {
-            type: (type || 'link').toLowerCase(),
-            label: label || `Attachment ${idx + 1}`,
-            url,
-          };
-        })
-        .filter(Boolean);
+        const driveId = driveIdFromUrl(u);
+        const imgSrc = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w800` : u;
+        return `<img src="${imgSrc}" alt="${label}" onerror="this.style.display='none'" /><a class="media-link" href="${u}" target="_blank" rel="noopener">Open in Drive / Link</a>`;
+      }).join("");
+      return `<div class="media-box"><h4>${label}</h4>${items}</div>`;
     }
 
-    async function loadTasksData() {
-      state.items = TASKS.map((t) => ({ ...t, media: Array.isArray(t.media) ? [...t.media] : [] }));
-      state.dataSourceLabel = 'Inline TASKS';
-      state.loadError = '';
-
-      if (!GOOGLE_SHEET_CSV_URL.trim()) return;
-
-      try {
-        const res = await fetch(GOOGLE_SHEET_CSV_URL.trim(), { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const csvText = await res.text();
-        const rows = parseCsv(csvText);
-        if (rows.length < 2) throw new Error('CSV has no data rows');
-
-        const headers = rows[0].map((h) => h.trim().toLowerCase());
-        const idx = (name) => headers.indexOf(name);
-
-        const parsed = rows.slice(1).map((r, i) => {
-          const statusRaw = (r[idx('status')] || 'Open').trim().toLowerCase();
-          const status = statusRaw === 'done' || statusRaw === 'completed' ? 'Done' : 'Open';
-          const deptRaw = (r[idx('department')] || 'Other').trim();
-          const department = DEPARTMENTS.includes(deptRaw) ? deptRaw : 'Other';
-          const prioRaw = (r[idx('priority')] || 'Normal').trim();
-          const priority = ['Urgent', 'Normal', 'Low'].includes(prioRaw) ? prioRaw : 'Normal';
-
-          return {
-            id: (r[idx('id')] || `sheet-${i + 1}`).trim(),
-            space: (r[idx('space')] || 'Apt 01').trim(),
-            department,
-            priority,
-            status,
-            title: (r[idx('title')] || 'Untitled task').trim(),
-            notes: (r[idx('notes')] || '').trim(),
-            updatedAt: (r[idx('updatedat')] || '').trim(),
-            media: parseMediaCell(r[idx('media')]),
-          };
-        });
-
-        state.items = parsed;
-        state.dataSourceLabel = 'Google Sheet CSV';
-      } catch (err) {
-        state.loadError = `Could not load Google Sheet CSV (${err.message}). Showing fallback inline TASKS.`;
-      }
-    }
-
-    function getFilteredItems() {
-      const q = state.searchQuery.trim().toLowerCase();
-      return state.items
-        .filter((item) => {
-          if (state.selectedSpace !== 'ALL' && item.space !== state.selectedSpace) return false;
-          if (state.selectedDept !== 'ALL' && item.department !== state.selectedDept) return false;
-          const done = isItemDone(item);
-          if (state.selectedStatus === 'OPEN' && done) return false;
-          if (state.selectedStatus === 'DONE' && !done) return false;
-          if (q) {
-            const hay = [item.space, item.department, item.priority, item.title, item.notes]
-              .join(' ')
-              .toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => {
-          const aDone = isItemDone(a);
-          const bDone = isItemDone(b);
-          if (aDone !== bDone) return aDone ? 1 : -1;
-          const pMap = { Urgent: 0, Normal: 1, Low: 2 };
-          const pa = pMap[a.priority] ?? 1;
-          const pb = pMap[b.priority] ?? 1;
-          if (pa !== pb) return pa - pb;
-          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
-        });
-    }
-
-    function renderSpaceButtons(spaces) {
-      return spaces
-        .map((sp) => {
-          const active = state.selectedSpace === sp.id;
-          const openCount = state.items.filter((i) => i.space === sp.id && !isItemDone(i)).length;
-          return `
-            <button type="button" data-space-filter="${escapeHtml(sp.id)}" class="space-filter-btn px-2.5 py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
-              active
-                ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
-                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-            }" title="${escapeHtml(sp.label)} (${openCount} open)">
-              <span class="truncate">${escapeHtml(sp.short)}</span>
-              ${
-                openCount > 0
-                  ? `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-amber-300' : 'bg-amber-600'}"></span>`
-                  : ''
-              }
-            </button>
-          `;
-        })
-        .join('');
-    }
-
-    function renderTaskCard(item) {
-      const done = isItemDone(item);
-      const dept = DEPT_STYLES[item.department] || DEPT_STYLES.Other;
-      const prio = PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.Normal;
-      const media = item.media || [];
-
-      return `
-        <article class="bg-white rounded-2xl border ${done ? 'border-slate-200 bg-slate-50/70' : 'border-slate-300/90 shadow-2xs'} p-4 sm:p-5 transition">
-          <div class="flex items-start gap-3.5 sm:gap-4">
-            <!-- Completion Badge (Read-only for team; optional local-only demo toggle) -->
-            ${
-              state.localDemoEnabled
-                ? `<button type="button" data-demo-toggle="${escapeHtml(item.id)}" aria-pressed="${done}" title="Local-only demo toggle (NOT saved to live site)" class="mt-0.5 w-7 h-7 rounded-xl border-2 flex items-center justify-center shrink-0 transition cursor-pointer ${
-                    done
-                      ? 'bg-emerald-700 border-emerald-700 text-white'
-                      : 'bg-white border-slate-400 hover:border-teal-700 text-transparent'
-                  }">
-                    <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
-                  </button>`
-                : `<div class="mt-0.5 w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
-                    done
-                      ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                      : 'bg-amber-50 border-amber-300 text-amber-800'
-                  }" aria-label="${done ? 'Completed' : 'Open'}">
-                    <i data-lucide="${done ? 'check' : 'clock'}" class="w-4 h-4 stroke-[2.5]"></i>
-                  </div>`
-            }
-
-            <div class="flex-1 min-w-0 space-y-2.5">
-              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-900 text-white">
-                  ${escapeHtml(item.space)}
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dept.badge}">
-                  <span class="w-1.5 h-1.5 rounded-full ${dept.dot}"></span>
-                  ${escapeHtml(item.department)}
-                </span>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${prio}">
-                  ${escapeHtml(item.priority)}
-                </span>
-                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                  done ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-950'
-                }">
-                  ${done ? 'DONE' : 'OPEN'}
-                </span>
-              </div>
-
-              <div>
-                <h3 class="text-sm sm:text-base font-semibold leading-snug ${done ? 'line-through text-slate-500' : 'text-slate-900'}">
-                  ${escapeHtml(item.title)}
-                </h3>
-                ${
-                  item.notes
-                    ? `<p class="text-xs sm:text-sm mt-1 leading-relaxed ${done ? 'text-slate-500' : 'text-slate-700'}">${escapeHtml(item.notes)}</p>`
-                    : ''
-                }
-              </div>
-
-              ${
-                media.length > 0
-                  ? `<div class="pt-1 flex flex-wrap gap-2">
-                      ${media
-                        .map((m, idx) => {
-                          const isVid = m.type === 'video' || /youtube|youtu\.be|vimeo|drive\.google\.com\/file/i.test(m.url || '');
-                          return `
-                            <button type="button" data-preview-item="${escapeHtml(item.id)}" data-media-idx="${idx}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-white hover:border-teal-700 transition text-left">
-                              <i data-lucide="${isVid ? 'play-circle' : 'image'}" class="w-4 h-4 text-teal-800 shrink-0"></i>
-                              <span class="text-xs font-semibold text-slate-900 truncate max-w-[210px]">${escapeHtml(m.label || (isVid ? 'Video' : 'Photo'))}</span>
-                            </button>
-                          `;
-                        })
-                        .join('')}
-                    </div>`
-                  : ''
-              }
-
-              ${item.updatedAt ? `<div class="text-[11px] text-slate-500">Updated ${escapeHtml(item.updatedAt)}</div>` : ''}
-            </div>
-          </div>
-        </article>
-      `;
-    }
-
-    function renderApp() {
-      const app = document.getElementById('app');
-      const total = state.items.length;
-      const doneCount = state.items.filter((i) => isItemDone(i)).length;
-      const openCount = total - doneCount;
-      const mediaCount = state.items.reduce((s, i) => s + (i.media?.length || 0), 0);
-      const filtered = getFilteredItems();
-
-      const hasFilters =
-        state.selectedSpace !== 'ALL' ||
-        state.selectedDept !== 'ALL' ||
-        state.selectedStatus !== 'ALL' ||
-        state.searchQuery.trim() !== '';
-
-      app.innerHTML = `
-        <!-- Header -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
-          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-teal-800 text-white flex items-center justify-center">
-                <i data-lucide="building-2" class="w-5 h-5"></i>
-              </div>
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">AptOps 12</h1>
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-900 text-white">
-                    <i data-lucide="eye" class="w-3 h-3"></i> Read-Only Team Viewer
-                  </span>
-                </div>
-                <p class="text-xs text-slate-600">12 Apartments + 7 Building Spaces · Source: ${escapeHtml(state.dataSourceLabel)}</p>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="toggle-demo-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
-                state.localDemoEnabled
-                  ? 'bg-amber-100 text-amber-950 border-amber-400'
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
-              }">
-                <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
-                <span>${state.localDemoEnabled ? 'Local Demo ON' : 'Local Demo Toggle'}</span>
-              </button>
-              <button id="open-report-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-800 text-white hover:bg-teal-900 transition">
-                <i data-lucide="file-text" class="w-4 h-4"></i>
-                <span>Generate Report</span>
-              </button>
-            </div>
-          </div>
-
-          ${
-            state.localDemoEnabled
-              ? `<div class="bg-amber-50 border-t border-amber-300 px-4 py-2 text-xs text-amber-950 text-center font-medium">
-                  Local-only demo mode active: checkmarks here are <strong>NOT saved to the live site</strong> and reset on refresh.
-                 </div>`
-              : ''
-          }
-          ${
-            state.loadError
-              ? `<div class="bg-rose-50 border-t border-rose-300 px-4 py-2 text-xs text-rose-900 text-center font-medium">
-                  ${escapeHtml(state.loadError)}
-                 </div>`
-              : ''
-          }
-        </header>
-
-        <!-- Main -->
-        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          <!-- KPI Strip -->
-          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 no-print" aria-label="Summary metrics">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4">
-              <div class="text-xs font-semibold text-slate-600">Open Items</div>
-              <div class="text-2xl font-bold text-amber-800 mt-0.5">${openCount}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4">
-              <div class="text-xs font-semibold text-slate-600">Done Items</div>
-              <div class="text-2xl font-bold text-emerald-800 mt-0.5">${doneCount}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4">
-              <div class="text-xs font-semibold text-slate-600">Media Links</div>
-              <div class="text-2xl font-bold text-slate-900 mt-0.5">${mediaCount}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4">
-              <div class="text-xs font-semibold text-slate-600">Total Tasks</div>
-              <div class="text-2xl font-bold text-slate-900 mt-0.5">${total}</div>
-            </div>
-          </section>
-
-          <!-- Filters -->
-          <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 no-print" aria-label="Filters">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <!-- Department Filter -->
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" data-dept-filter="ALL" class="dept-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
-                  state.selectedDept === 'ALL'
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
-                }">All Departments</button>
-                ${DEPARTMENTS.map((dept) => {
-                  const st = DEPT_STYLES[dept];
-                  const active = state.selectedDept === dept;
-                  const c = state.items.filter((i) => i.department === dept && !isItemDone(i)).length;
-                  return `
-                    <button type="button" data-dept-filter="${dept}" class="dept-filter-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
-                      active ? st.pillActive : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
-                    }">
-                      <i data-lucide="${st.icon}" class="w-3.5 h-3.5"></i>
-                      <span>${dept}</span>
-                      <span class="px-1.5 py-0.2 rounded-full text-[11px] font-bold ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-700 border border-slate-200'}">${c}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-
-              <!-- Status & Search -->
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 self-start sm:self-auto">
-                  ${['ALL', 'OPEN', 'DONE']
-                    .map(
-                      (st) => `<button type="button" data-status-filter="${st}" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        state.selectedStatus === st ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-700 hover:text-slate-950'
-                      }">${st === 'ALL' ? 'All' : st === 'OPEN' ? 'Open' : 'Done'}</button>`
-                    )
-                    .join('')}
-                </div>
-                <div class="relative flex-1 sm:w-56">
-                  <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                  <input id="search-input" type="search" value="${escapeHtml(state.searchQuery)}" placeholder="Search tasks, notes..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 outline-none" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Apartments + 7 Building Spaces -->
-            <div class="pt-3 border-t border-slate-200 space-y-3">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Apartments (01–12)</span>
-                ${
-                  hasFilters
-                    ? `<button id="reset-filters-btn" type="button" class="text-xs font-semibold text-teal-800 hover:underline inline-flex items-center gap-1">
-                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset filters
-                       </button>`
-                    : ''
-                }
-              </div>
-              <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-13 gap-1.5">
-                <button type="button" data-space-filter="ALL" class="space-filter-btn px-2.5 py-2 rounded-xl text-xs font-semibold border transition ${
-                  state.selectedSpace === 'ALL'
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-                }">All</button>
-                ${renderSpaceButtons(APARTMENTS)}
-              </div>
-
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 pt-1">Building Spaces</div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
-                ${BUILDING_SPACES.map((sp) => {
-                  const active = state.selectedSpace === sp.id;
-                  const openCountSp = state.items.filter((i) => i.space === sp.id && !isItemDone(i)).length;
-                  return `
-                    <button type="button" data-space-filter="${escapeHtml(sp.id)}" class="space-filter-btn px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
-                      active
-                        ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
-                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-                    }">
-                      <span>${escapeHtml(sp.label)}</span>
-                      ${openCountSp > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${active ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900'}">${openCountSp}</span>` : ''}
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          </section>
-
-          <!-- Results Heading -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base sm:text-lg font-bold text-slate-900">
-              ${state.selectedSpace === 'ALL' ? 'All Spaces' : escapeHtml(state.selectedSpace)}
-              ${state.selectedDept !== 'ALL' ? ` · ${escapeHtml(state.selectedDept)}` : ''}
-              <span class="ml-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-800">${filtered.length}</span>
-            </h2>
-          </div>
-
-          <!-- Task List -->
-          ${
-            filtered.length === 0
-              ? `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
-                  <p class="text-sm font-semibold text-slate-800">No items match the current filters.</p>
-                  <button id="empty-reset-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800">Reset Filters</button>
-                 </div>`
-              : `<section class="space-y-3" aria-label="Tasks">${filtered.map(renderTaskCard).join('')}</section>`
-          }
-        </main>
-
-        <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
-          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-            <span>AptOps 12 Read-Only Team Viewer — Updates are managed by the site owner.</span>
-            <span>Click any photo or video button to preview.</span>
-          </div>
-        </footer>
-      `;
-
-      lucide.createIcons();
-      bindEvents();
-    }
-
-    function bindEvents() {
-      document.getElementById('toggle-demo-btn')?.addEventListener('click', () => {
-        state.localDemoEnabled = !state.localDemoEnabled;
-        renderApp();
+    function renderSpaceButtons() {
+      const aptGrid = document.getElementById("aptGrid");
+      const spaceGrid = document.getElementById("spaceGrid");
+      aptGrid.innerHTML = ["All", ...APTS].map(s =>
+        `<button class="space-btn ${state.space === s ? "active" : ""}" data-space="${s}">${s}</button>`
+      ).join("");
+      spaceGrid.innerHTML = BUILDING_SPACES.map(s =>
+        `<button class="space-btn ${state.space === s ? "active" : ""}" data-space="${s}">${s}</button>`
+      ).join("");
+      document.querySelectorAll("[data-space]").forEach(btn => {
+        btn.onclick = () => { state.space = btn.dataset.space; render(); };
       });
+    }
 
-      document.getElementById('open-report-btn')?.addEventListener('click', openReportModal);
-
-      document.querySelectorAll('.dept-filter-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.selectedDept = btn.getAttribute('data-dept-filter');
-          renderApp();
-        });
-      });
-
-      document.querySelectorAll('.status-filter-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.selectedStatus = btn.getAttribute('data-status-filter');
-          renderApp();
-        });
-      });
-
-      document.querySelectorAll('.space-filter-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.selectedSpace = btn.getAttribute('data-space-filter');
-          renderApp();
-        });
-      });
-
-      const resetFilters = () => {
-        state.selectedSpace = 'ALL';
-        state.selectedDept = 'ALL';
-        state.selectedStatus = 'ALL';
-        state.searchQuery = '';
-        renderApp();
-      };
-      document.getElementById('reset-filters-btn')?.addEventListener('click', resetFilters);
-      document.getElementById('empty-reset-btn')?.addEventListener('click', resetFilters);
-
-      const searchInput = document.getElementById('search-input');
-      searchInput?.addEventListener('input', (e) => {
-        state.searchQuery = e.target.value;
-        renderApp();
-        const updated = document.getElementById('search-input');
-        if (updated) {
-          updated.focus();
-          updated.setSelectionRange(updated.value.length, updated.value.length);
+    function filteredTasks() {
+      return state.tasks.filter(t => {
+        if (state.dept !== "All" && t.department.toLowerCase() !== state.dept.toLowerCase()) return false;
+        if (state.status !== "All" && t.status !== state.status) return false;
+        if (state.space !== "All" && t.space !== state.space) return false;
+        if (state.q) {
+          const hay = `${t.id} ${t.space} ${t.department} ${t.title} ${t.notes}`.toLowerCase();
+          if (!hay.includes(state.q.toLowerCase())) return false;
         }
-      });
-
-      document.querySelectorAll('[data-demo-toggle]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.getAttribute('data-demo-toggle');
-          const item = state.items.find((i) => i.id === id);
-          if (!item) return;
-          const next = isItemDone(item) ? 'Open' : 'Done';
-          state.localDemoOverrides[id] = next;
-          renderApp();
-        });
-      });
-
-      document.querySelectorAll('[data-preview-item]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const itemId = btn.getAttribute('data-preview-item');
-          const idx = Number(btn.getAttribute('data-media-idx'));
-          const item = state.items.find((i) => i.id === itemId);
-          const media = item?.media?.[idx];
-          if (item && media) openMediaModal(item, media);
-        });
-      });
-    }
-
-    function openMediaModal(item, media) {
-      const modal = document.getElementById('media-modal');
-      document.getElementById('media-modal-badge').textContent = `${item.space} · ${item.department}`;
-      document.getElementById('media-modal-title').textContent = media.label || item.title;
-
-      const body = document.getElementById('media-modal-body');
-      const footer = document.getElementById('media-modal-footer');
-      const parsed = parseMediaUrl(media.url);
-
-      if (!parsed) {
-        body.innerHTML = `<p class="text-sm text-rose-700">Invalid media URL.</p>`;
-      } else if (parsed.kind === 'image') {
-        body.innerHTML = `<img src="${escapeHtml(parsed.imageUrl)}" alt="${escapeHtml(media.label || item.title)}" class="max-h-[62vh] w-auto max-w-full rounded-xl object-contain" />`;
-      } else if (parsed.kind === 'video') {
-        body.innerHTML = `<video src="${escapeHtml(parsed.videoUrl)}" controls class="w-full max-h-[60vh] rounded-xl bg-black"></video>`;
-      } else if (parsed.kind === 'youtube' || parsed.kind === 'vimeo' || parsed.kind === 'gdrive') {
-        body.innerHTML = `
-          <div class="w-full aspect-video rounded-xl overflow-hidden bg-slate-900">
-            <iframe src="${escapeHtml(parsed.embedUrl)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-          </div>
-        `;
-      } else {
-        body.innerHTML = `
-          <div class="text-center space-y-3 py-8">
-            <p class="text-sm font-semibold text-slate-900">External Link</p>
-            <p class="text-xs text-slate-600 break-all max-w-md mx-auto">${escapeHtml(parsed.originalUrl)}</p>
-          </div>
-        `;
-      }
-
-      footer.innerHTML = `
-        <span class="truncate max-w-md">${escapeHtml(media.url || '')}</span>
-        <a href="${escapeHtml(media.url || '#')}" target="_blank" rel="noopener noreferrer" class="text-teal-800 font-semibold hover:underline inline-flex items-center gap-1">
-          Open in New Tab <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-        </a>
-      `;
-
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      lucide.createIcons();
-    }
-
-    function closeMediaModal() {
-      const modal = document.getElementById('media-modal');
-      document.getElementById('media-modal-body').innerHTML = '';
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    // Report Generator
-    function initReportSpaceOptions() {
-      const sel = document.getElementById('report-space-filter');
-      ALL_SPACES.forEach((sp) => {
-        const opt = document.createElement('option');
-        opt.value = sp.id;
-        opt.textContent = sp.label;
-        sel.appendChild(opt);
-      });
-    }
-
-    function getReportItems() {
-      const space = document.getElementById('report-space-filter').value;
-      const dept = document.getElementById('report-dept-filter').value;
-      const status = document.getElementById('report-status-filter').value;
-
-      return state.items.filter((item) => {
-        if (space !== 'ALL' && item.space !== space) return false;
-        if (dept !== 'ALL' && item.department !== dept) return false;
-        const done = isItemDone(item);
-        if (status === 'OPEN' && done) return false;
-        if (status === 'DONE' && !done) return false;
         return true;
       });
     }
 
-    function renderReport() {
-      const items = getReportItems();
-      const done = items.filter((i) => isItemDone(i)).length;
-      const open = items.length - done;
-      const rate = items.length ? Math.round((done / items.length) * 100) : 0;
+    function render() {
+      renderSpaceButtons();
+      const all = state.tasks;
+      const doneCount = all.filter(t => t.status === "Done").length;
+      const mediaCount = all.reduce((n, t) => n + splitUrls(t.media).length + splitUrls(t.afterMedia).length, 0);
+      document.getElementById("statOpen").textContent = all.length - doneCount;
+      document.getElementById("statDone").textContent = doneCount;
+      document.getElementById("statMedia").textContent = mediaCount;
+      document.getElementById("statTotal").textContent = all.length;
 
-      const deptBreakdown = DEPARTMENTS.map((d) => {
-        const di = items.filter((i) => i.department === d);
-        const dDone = di.filter((i) => isItemDone(i)).length;
-        return { dept: d, total: di.length, done: dDone, open: di.length - dDone };
-      });
-
-      document.getElementById('report-content').innerHTML = `
-        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
-          <div>
-            <h3 class="text-xl font-bold text-slate-900">AptOps 12 — Team Report</h3>
-            <p class="text-xs text-slate-600">Source: ${escapeHtml(state.dataSourceLabel)} · Generated ${new Date().toLocaleString()}</p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-3">
-          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
-            <div class="text-xs text-amber-900 font-medium">Open</div>
-            <div class="text-xl font-bold text-amber-950">${open}</div>
-          </div>
-          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-            <div class="text-xs text-emerald-900 font-medium">Done (${rate}%)</div>
-            <div class="text-xl font-bold text-emerald-950">${done}</div>
-          </div>
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div class="text-xs text-slate-700 font-medium">Total</div>
-            <div class="text-xl font-bold text-slate-900">${items.length}</div>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto rounded-xl border border-slate-200">
-          <table class="w-full text-left text-xs sm:text-sm">
-            <thead class="bg-slate-50 border-b border-slate-200 text-slate-700">
-              <tr>
-                <th class="py-2.5 px-4 font-semibold">Department</th>
-                <th class="py-2.5 px-4 font-semibold text-right">Open</th>
-                <th class="py-2.5 px-4 font-semibold text-right">Done</th>
-                <th class="py-2.5 px-4 font-semibold text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${deptBreakdown
-                .map(
-                  (r) => `<tr>
-                    <td class="py-2.5 px-4 font-medium text-slate-900">${r.dept}</td>
-                    <td class="py-2.5 px-4 text-right font-semibold text-amber-800">${r.open}</td>
-                    <td class="py-2.5 px-4 text-right font-semibold text-emerald-800">${r.done}</td>
-                    <td class="py-2.5 px-4 text-right text-slate-800">${r.total}</td>
-                  </tr>`
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="space-y-2">
-          ${items
-            .map(
-              (i) => `<div class="p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                <div>
-                  <span class="font-bold text-slate-900">${escapeHtml(i.space)}</span> ·
-                  <span class="text-slate-700">${escapeHtml(i.department)}</span> ·
-                  <span class="font-semibold ${isItemDone(i) ? 'text-emerald-800' : 'text-amber-800'}">[${isItemDone(i) ? 'DONE' : 'OPEN'}]</span>
-                  <span class="font-medium text-slate-900">${escapeHtml(i.title)}</span>
-                </div>
-                <span class="text-xs text-slate-500">${(i.media?.length || 0)} media</span>
-              </div>`
-            )
-            .join('')}
-        </div>
-      `;
+      const list = filteredTasks();
+      const container = document.getElementById("tasksList");
+      if (!list.length) {
+        container.innerHTML = `<div class="panel">No tasks match the current filters.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(t => {
+        const isDone = t.status === "Done";
+        const prioClass = `prio-${t.priority.toLowerCase()}`;
+        return `
+          <article class="task ${isDone ? "done" : ""}">
+            <div class="check" title="${isDone ? "Completed" : "Open"}">${isDone ? "✓" : ""}</div>
+            <div>
+              <div class="tags">
+                <span class="tag">${t.id}</span>
+                <span class="tag">${t.space}</span>
+                <span class="tag">${t.department}</span>
+                <span class="tag ${prioClass}">${t.priority}</span>
+                <span class="tag ${isDone ? "status-done" : "status-open"}">${isDone ? "COMPLETED" : "OPEN"}</span>
+              </div>
+              <h3 class="title">${t.title}</h3>
+              ${t.notes ? `<p class="notes">${t.notes}</p>` : ""}
+              <div class="meta">
+                ${t.updatedAt ? `<span>Updated: ${t.updatedAt}</span>` : ""}
+                ${isDone && t.completedAt ? `<span>Completed: ${t.completedAt}</span>` : ""}
+              </div>
+              <div class="media-grid">
+                ${renderMediaBox("Before / Issue Media", t.media)}
+                ${renderMediaBox("After / Result Media", t.afterMedia)}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
     }
 
-    function buildSummaryText() {
-      const items = getReportItems();
-      const done = items.filter((i) => isItemDone(i)).length;
-      const lines = [
-        'APTOPS 12 — SUMMARY REPORT',
-        `Generated: ${new Date().toLocaleString()}`,
-        `Open: ${items.length - done} | Done: ${done} | Total: ${items.length}`,
-        '----------------------------------------',
-      ];
-      items.forEach((i) => {
-        lines.push(`[${isItemDone(i) ? 'DONE' : 'OPEN'}] ${i.space} | ${i.department} | ${i.title}`);
-      });
-      return lines.join('\n');
+    async function loadSheet() {
+      const statusEl = document.getElementById("syncStatus");
+      try {
+        const url = `${GOOGLE_SHEET_CSV_URL}${GOOGLE_SHEET_CSV_URL.includes("?") ? "&" : "?"}_=${Date.now()}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const csv = await res.text();
+        state.tasks = parseCSV(csv);
+        statusEl.textContent = `SJ 1–SJ 12 + 7 Building Spaces · Synced ${new Date().toLocaleTimeString()}`;
+      } catch (err) {
+        statusEl.textContent = `Could not load Google Sheet CSV (${err.message})`;
+      }
+      render();
     }
 
-    function exportCsv() {
-      const items = getReportItems();
-      const headers = ['Space', 'Department', 'Priority', 'Status', 'Title', 'Notes', 'Updated At', 'Media Count'];
-      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const rows = [
-        headers.map(esc).join(','),
-        ...items.map((i) =>
-          [i.space, i.department, i.priority, getEffectiveStatus(i), i.title, i.notes, i.updatedAt, i.media?.length || 0]
-            .map(esc)
-            .join(',')
-        ),
-      ];
-      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `aptops-12-report-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      document.getElementById('report-feedback').textContent = 'CSV downloaded.';
-    }
-
-    function openReportModal() {
-      renderReport();
-      const modal = document.getElementById('report-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      lucide.createIcons();
-    }
-
-    function closeReportModal() {
-      const modal = document.getElementById('report-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-      document.getElementById('report-feedback').textContent = '';
-    }
-
-    function setupModals() {
-      document.getElementById('close-media-modal').addEventListener('click', closeMediaModal);
-      document.getElementById('media-modal').addEventListener('click', (e) => {
-        if (e.target.id === 'media-modal') closeMediaModal();
-      });
-
-      document.getElementById('close-report-modal').addEventListener('click', closeReportModal);
-      document.getElementById('report-modal').addEventListener('click', (e) => {
-        if (e.target.id === 'report-modal') closeReportModal();
-      });
-
-      ['report-space-filter', 'report-dept-filter', 'report-status-filter'].forEach((id) => {
-        document.getElementById(id).addEventListener('change', renderReport);
-      });
-
-      document.getElementById('copy-report-btn').addEventListener('click', async () => {
-        const fb = document.getElementById('report-feedback');
-        try {
-          await navigator.clipboard.writeText(buildSummaryText());
-          fb.textContent = 'Summary copied to clipboard.';
-        } catch {
-          fb.textContent = 'Copy not permitted in this browser context.';
-        }
-      });
-
-      document.getElementById('export-csv-btn').addEventListener('click', exportCsv);
-      document.getElementById('print-report-btn').addEventListener('click', () => window.print());
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          if (!document.getElementById('media-modal').classList.contains('hidden')) closeMediaModal();
-          else if (!document.getElementById('report-modal').classList.contains('hidden')) closeReportModal();
-        }
-      });
-    }
-
-    document.addEventListener('DOMContentLoaded', async () => {
-      initReportSpaceOptions();
-      setupModals();
-      await loadTasksData();
-      renderApp();
+    document.querySelectorAll("[data-dept]").forEach(b => b.onclick = () => {
+      document.querySelectorAll("[data-dept]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); state.dept = b.dataset.dept; render();
     });
+    document.querySelectorAll("[data-status]").forEach(b => b.onclick = () => {
+      document.querySelectorAll("[data-status]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); state.status = b.dataset.status; render();
+    });
+    document.getElementById("searchInput").oninput = e => { state.q = e.target.value; render(); };
+    document.getElementById("refreshBtn").onclick = loadSheet;
+
+    const dlg = document.getElementById("reportDialog");
+    document.getElementById("reportBtn").onclick = () => {
+      const list = filteredTasks();
+      const lines = [
+        `HYGGE HOUSE DOWNTOWN — REPORT (${new Date().toLocaleDateString()})`,
+        `Filters: Space=${state.space} | Dept=${state.dept} | Status=${state.status}`,
+        `Total=${list.length} | Done=${list.filter(t => t.status === "Done").length} | Open=${list.filter(t => t.status !== "Done").length}`,
+        "----------------------------------------",
+        ...list.map(t => `[${t.status.toUpperCase()}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}` + (t.completedAt ? ` (Completed: ${t.completedAt})` : ""))
+      ];
+      document.getElementById("reportText").textContent = lines.join("\n");
+      dlg.showModal();
+    };
+    document.getElementById("closeReportBtn").onclick = () => dlg.close();
+    document.getElementById("copyReportBtn").onclick = () => navigator.clipboard.writeText(document.getElementById("reportText").textContent);
+
+    loadSheet();
   </script>
 </body>
 </html>
