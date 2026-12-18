@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AptOps 12 — Team Viewer (Read-Only)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .print-only-container {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#f6f7f9] text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-950">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Media Lightbox Modal -->
+  <div id="media-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="media-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="media-modal-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 shrink-0"></span>
+          <h3 id="media-modal-title" class="text-sm sm:text-base font-semibold text-slate-900 truncate"></h3>
+        </div>
+        <button id="close-media-modal" type="button" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition" aria-label="Close media preview">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="media-modal-body" class="p-4 sm:p-6 overflow-y-auto flex items-center justify-center bg-slate-900/5 min-h-[260px]"></div>
+      <div id="media-modal-footer" class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Report Generator Modal -->
+  <div id="report-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/55 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 no-print">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-teal-800 text-white flex items-center justify-center">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 id="report-modal-title" class="text-lg font-semibold text-slate-900">Operations Summary Report</h2>
+            <p class="text-xs text-slate-600">Read-only report across apartments, building spaces, and departments</p>
+          </div>
+        </div>
+        <button id="close-report-modal" type="button" class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition" aria-label="Close report">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Report Filters -->
+      <div class="px-6 py-3.5 bg-white border-b border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
+        <div>
+          <label for="report-space-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Apartment / Space</label>
+          <select id="report-space-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
+            <option value="ALL">All Spaces (12 Apts + 7 Building)</option>
+          </select>
+        </div>
+        <div>
+          <label for="report-dept-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Department</label>
+          <select id="report-dept-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
+            <option value="ALL">All Departments</option>
+            <option value="Maintenance">Maintenance</option>
+            <option value="Cleaning">Cleaning</option>
+            <option value="Purchases">Purchases</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label for="report-status-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">Status</label>
+          <select id="report-status-filter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-teal-700 outline-none">
+            <option value="ALL">All Items (Open &amp; Done)</option>
+            <option value="OPEN">Open Only</option>
+            <option value="DONE">Done Only</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Report Body -->
+      <div id="report-content" class="flex-1 overflow-y-auto p-6 space-y-6 bg-white"></div>
+
+      <!-- Report Actions -->
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 no-print">
+        <span id="report-feedback" class="text-xs font-semibold text-teal-800"></span>
+        <div class="flex flex-wrap items-center gap-2.5 ml-auto">
+          <button id="copy-report-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-800 border border-slate-300 hover:bg-slate-100 transition">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            Copy Summary
+          </button>
+          <button id="export-csv-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-800 border border-slate-300 hover:bg-slate-100 transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export CSV
+          </button>
+          <button id="print-report-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-800 text-white hover:bg-teal-900 transition">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            Print / Save PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * APTOPS 12 — READ-ONLY TEAM VIEWER CONFIGURATION
+     * =========================================================================
+     * 1. Leave GOOGLE_SHEET_CSV_URL empty ("") to load from the TASKS array below.
+     * 2. Or paste a published Google Sheet CSV URL to update the team live
+     *    without re-uploading this HTML file.
+     *
+     * Expected Google Sheet CSV columns (header row):
+     * id, space, department, priority, status, title, notes, updatedAt, media
+     * Where `media` can be a JSON array or pipe-separated entries:
+     *   photo|Label|https://... || video|Label|https://...
+     */
+    const GOOGLE_SHEET_CSV_URL = '';
+
+    const APARTMENTS = Array.from({ length: 12 }, (_, idx) => {
+      const num = String(idx + 1).padStart(2, '0');
+      return { id: `Apt ${num}`, label: `Apt ${num}`, short: num, group: 'Apartment' };
+    });
+
+    const BUILDING_SPACES = [
+      { id: 'Ground Floor', label: 'Ground Floor', short: 'G', group: 'Building' },
+      { id: '2nd Floor', label: '2nd Floor', short: '2F', group: 'Building' },
+      { id: '3rd Floor', label: '3rd Floor', short: '3F', group: 'Building' },
+      { id: '4th Floor', label: '4th Floor', short: '4F', group: 'Building' },
+      { id: '5th Floor', label: '5th Floor', short: '5F', group: 'Building' },
+      { id: 'Lift', label: 'Lift', short: 'Lift', group: 'Building' },
+      { id: 'Storage', label: 'Storage', short: 'Store', group: 'Building' },
+    ];
+
+    const ALL_SPACES = [...APARTMENTS, ...BUILDING_SPACES];
+    const DEPARTMENTS = ['Maintenance', 'Cleaning', 'Purchases', 'Other'];
+
+    const DEPT_STYLES = {
+      Maintenance: {
+        badge: 'bg-amber-50 text-amber-900 border-amber-300',
+        dot: 'bg-amber-600',
+        pillActive: 'bg-amber-700 text-white border-amber-700',
+        icon: 'wrench',
+      },
+      Cleaning: {
+        badge: 'bg-sky-50 text-sky-900 border-sky-300',
+        dot: 'bg-sky-600',
+        pillActive: 'bg-sky-700 text-white border-sky-700',
+        icon: 'sparkles',
+      },
+      Purchases: {
+        badge: 'bg-violet-50 text-violet-900 border-violet-300',
+        dot: 'bg-violet-600',
+        pillActive: 'bg-violet-700 text-white border-violet-700',
+        icon: 'shopping-bag',
+      },
+      Other: {
+        badge: 'bg-slate-100 text-slate-800 border-slate-300',
+        dot: 'bg-slate-600',
+        pillActive: 'bg-slate-900 text-white border-slate-900',
+        icon: 'layers',
+      },
+    };
+
+    const PRIORITY_STYLES = {
+      Urgent: 'bg-rose-50 text-rose-900 border-rose-300',
+      Normal: 'bg-slate-100 text-slate-700 border-slate-300',
+      Low: 'bg-emerald-50 text-emerald-900 border-emerald-300',
+    };
+
+    // Clean inline TASKS array (edit this directly if not using Google Sheet CSV)
+    const TASKS = [
+      {
+        id: 't-01',
+        space: 'Apt 01',
+        department: 'Maintenance',
+        priority: 'Urgent',
+        status: 'Open',
+        title: 'Kitchen sink mixer slow drip & aerator check',
+        notes: 'Inspect cartridge seal before next check-in. Reference video attached.',
+        updatedAt: '2026-12-18 14:20',
+        media: [
+          { type: 'video', label: 'Drip walkthrough (YouTube)', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+        ],
+      },
+      {
+        id: 't-02',
+        space: 'Apt 02',
+        department: 'Cleaning',
+        priority: 'Normal',
+        status: 'Done',
+        title: 'Deep clean & linen staging completed',
+        notes: 'Balcony glass polished and welcome kit placed on island.',
+        updatedAt: '2026-12-18 11:05',
+        media: [],
+      },
+      {
+        id: 't-03',
+        space: 'Apt 05',
+        department: 'Purchases',
+        priority: 'Normal',
+        status: 'Open',
+        title: 'Order 2 blackout roller blinds (148 cm)',
+        notes: 'Match warm off-white fabric used in Apt 04.',
+        updatedAt: '2026-12-17 17:40',
+        media: [],
+      },
+      {
+        id: 't-04',
+        space: 'Ground Floor',
+        department: 'Cleaning',
+        priority: 'Urgent',
+        status: 'Open',
+        title: 'Lobby entrance mat & glass doors polish',
+        notes: 'Remove rainwater marks and mop tile apron.',
+        updatedAt: '2026-12-18 09:15',
+        media: [],
+      },
+      {
+        id: 't-05',
+        space: 'Lift',
+        department: 'Maintenance',
+        priority: 'Urgent',
+        status: 'Open',
+        title: 'Cabin LED panel flicker & door sensor check',
+        notes: 'Technician scheduled; keep Drive inspection clip attached for reference.',
+        updatedAt: '2026-12-18 15:00',
+        media: [
+          { type: 'video', label: 'Lift door clip (Drive example)', url: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view' },
+        ],
+      },
+      {
+        id: 't-06',
+        space: 'Storage',
+        department: 'Purchases',
+        priority: 'Normal',
+        status: 'Done',
+        title: 'Restock trash bags, dish tabs & spare bulbs',
+        notes: 'Labeled on Shelf B2.',
+        updatedAt: '2026-12-16 16:30',
+        media: [],
+      },
+      {
+        id: 't-07',
+        space: '3rd Floor',
+        department: 'Other',
+        priority: 'Low',
+        status: 'Open',
+        title: 'Replace corridor fire-exit sign backing',
+        notes: 'Verify illumination stays active on battery test.',
+        updatedAt: '2026-12-17 10:10',
+        media: [],
+      },
+      {
+        id: 't-08',
+        space: '5th Floor',
+        department: 'Maintenance',
+        priority: 'Normal',
+        status: 'Open',
+        title: 'Stairwell landing sensor light adjustment',
+        notes: 'Extend timer from 30s to 90s.',
+        updatedAt: '2026-12-18 08:45',
+        media: [],
+      },
+    ];
+
+    const state = {
+      items: [],
+      dataSourceLabel: 'Inline TASKS',
+      loadError: '',
+      selectedSpace: 'ALL',     // 'ALL' or any space.id
+      selectedDept: 'ALL',      // 'ALL' or department
+      selectedStatus: 'ALL',    // 'ALL' | 'OPEN' | 'DONE'
+      searchQuery: '',
+      localDemoEnabled: false,  // Clearly labeled: NOT saved to the live site
+      localDemoOverrides: {},   // { [id]: 'Open' | 'Done' }
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getEffectiveStatus(item) {
+      if (state.localDemoEnabled && Object.prototype.hasOwnProperty.call(state.localDemoOverrides, item.id)) {
+        return state.localDemoOverrides[item.id];
+      }
+      return item.status === 'Done' ? 'Done' : 'Open';
+    }
+
+    function isItemDone(item) {
+      return getEffectiveStatus(item) === 'Done';
+    }
+
+    // Parse Google Drive, YouTube, Vimeo, or direct image/video links
+    function parseMediaUrl(rawUrl) {
+      const url = (rawUrl || '').trim();
+      if (!url) return null;
+
+      try {
+        const u = new URL(url);
+        if (!['http:', 'https:'].includes(u.protocol)) return null;
+
+        // Google Drive file link: /file/d/<ID>/view or ?id=<ID>
+        const driveMatch = u.hostname.includes('drive.google.com')
+          ? (u.pathname.match(/\/file\/d\/([^/]+)/) || [null, u.searchParams.get('id')])
+          : null;
+        if (driveMatch && driveMatch[1]) {
+          const fileId = driveMatch[1];
+          return {
+            kind: 'gdrive',
+            embedUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+            imageUrl: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
+            originalUrl: url,
+          };
+        }
+
+        // YouTube
+        let ytId = null;
+        if (u.hostname.includes('youtube.com')) {
+          if (u.pathname === '/watch') ytId = u.searchParams.get('v');
+          else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/')) {
+            ytId = u.pathname.split('/')[2];
+          }
+        } else if (u.hostname === 'youtu.be') {
+          ytId = u.pathname.replace('/', '');
+        }
+        if (ytId) {
+          return {
+            kind: 'youtube',
+            embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}`,
+            originalUrl: url,
+          };
+        }
+
+        // Vimeo
+        if (u.hostname.includes('vimeo.com')) {
+          const parts = u.pathname.split('/').filter(Boolean);
+          const id = parts[parts.length - 1];
+          if (id && /^\d+$/.test(id)) {
+            return {
+              kind: 'vimeo',
+              embedUrl: `https://player.vimeo.com/video/${encodeURIComponent(id)}`,
+              originalUrl: url,
+            };
+          }
+        }
+
+        // Direct video
+        if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(u.pathname)) {
+          return { kind: 'video', videoUrl: url, originalUrl: url };
+        }
+
+        // Direct image
+        if (/\.(jpg|jpeg|png|gif|webp|avif)(\?.*)?$/i.test(u.pathname)) {
+          return { kind: 'image', imageUrl: url, originalUrl: url };
+        }
+
+        return { kind: 'link', originalUrl: url };
+      } catch {
+        return null;
+      }
+    }
+
+    // Minimal CSV parser supporting quoted fields
+    function parseCsv(csvText) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        const next = csvText[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(field);
+          field = '';
+        } else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && next === '\n') i++;
+          row.push(field);
+          if (row.some((c) => c.trim() !== '')) rows.push(row);
+          row = [];
+          field = '';
+        } else {
+          field += ch;
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        if (row.some((c) => c.trim() !== '')) rows.push(row);
+      }
+      return rows;
+    }
+
+    function parseMediaCell(rawMedia) {
+      if (!rawMedia) return [];
+      const trimmed = String(rawMedia).trim();
+      if (!trimmed) return [];
+      if (trimmed.startsWith('[')) {
+        try {
+          const arr = JSON.parse(trimmed);
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      }
+      return trimmed
+        .split('||')
+        .map((part, idx) => {
+          const [type, label, url] = part.split('|').map((s) => (s || '').trim());
+          if (!url) return null;
+          return {
+            type: (type || 'link').toLowerCase(),
+            label: label || `Attachment ${idx + 1}`,
+            url,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    async function loadTasksData() {
+      state.items = TASKS.map((t) => ({ ...t, media: Array.isArray(t.media) ? [...t.media] : [] }));
+      state.dataSourceLabel = 'Inline TASKS';
+      state.loadError = '';
+
+      if (!GOOGLE_SHEET_CSV_URL.trim()) return;
+
+      try {
+        const res = await fetch(GOOGLE_SHEET_CSV_URL.trim(), { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const csvText = await res.text();
+        const rows = parseCsv(csvText);
+        if (rows.length < 2) throw new Error('CSV has no data rows');
+
+        const headers = rows[0].map((h) => h.trim().toLowerCase());
+        const idx = (name) => headers.indexOf(name);
+
+        const parsed = rows.slice(1).map((r, i) => {
+          const statusRaw = (r[idx('status')] || 'Open').trim().toLowerCase();
+          const status = statusRaw === 'done' || statusRaw === 'completed' ? 'Done' : 'Open';
+          const deptRaw = (r[idx('department')] || 'Other').trim();
+          const department = DEPARTMENTS.includes(deptRaw) ? deptRaw : 'Other';
+          const prioRaw = (r[idx('priority')] || 'Normal').trim();
+          const priority = ['Urgent', 'Normal', 'Low'].includes(prioRaw) ? prioRaw : 'Normal';
+
+          return {
+            id: (r[idx('id')] || `sheet-${i + 1}`).trim(),
+            space: (r[idx('space')] || 'Apt 01').trim(),
+            department,
+            priority,
+            status,
+            title: (r[idx('title')] || 'Untitled task').trim(),
+            notes: (r[idx('notes')] || '').trim(),
+            updatedAt: (r[idx('updatedat')] || '').trim(),
+            media: parseMediaCell(r[idx('media')]),
+          };
+        });
+
+        state.items = parsed;
+        state.dataSourceLabel = 'Google Sheet CSV';
+      } catch (err) {
+        state.loadError = `Could not load Google Sheet CSV (${err.message}). Showing fallback inline TASKS.`;
+      }
+    }
+
+    function getFilteredItems() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.items
+        .filter((item) => {
+          if (state.selectedSpace !== 'ALL' && item.space !== state.selectedSpace) return false;
+          if (state.selectedDept !== 'ALL' && item.department !== state.selectedDept) return false;
+          const done = isItemDone(item);
+          if (state.selectedStatus === 'OPEN' && done) return false;
+          if (state.selectedStatus === 'DONE' && !done) return false;
+          if (q) {
+            const hay = [item.space, item.department, item.priority, item.title, item.notes]
+              .join(' ')
+              .toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const aDone = isItemDone(a);
+          const bDone = isItemDone(b);
+          if (aDone !== bDone) return aDone ? 1 : -1;
+          const pMap = { Urgent: 0, Normal: 1, Low: 2 };
+          const pa = pMap[a.priority] ?? 1;
+          const pb = pMap[b.priority] ?? 1;
+          if (pa !== pb) return pa - pb;
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        });
+    }
+
+    function renderSpaceButtons(spaces) {
+      return spaces
+        .map((sp) => {
+          const active = state.selectedSpace === sp.id;
+          const openCount = state.items.filter((i) => i.space === sp.id && !isItemDone(i)).length;
+          return `
+            <button type="button" data-space-filter="${escapeHtml(sp.id)}" class="space-filter-btn px-2.5 py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
+              active
+                ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
+                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+            }" title="${escapeHtml(sp.label)} (${openCount} open)">
+              <span class="truncate">${escapeHtml(sp.short)}</span>
+              ${
+                openCount > 0
+                  ? `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-amber-300' : 'bg-amber-600'}"></span>`
+                  : ''
+              }
+            </button>
+          `;
+        })
+        .join('');
+    }
+
+    function renderTaskCard(item) {
+      const done = isItemDone(item);
+      const dept = DEPT_STYLES[item.department] || DEPT_STYLES.Other;
+      const prio = PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.Normal;
+      const media = item.media || [];
+
+      return `
+        <article class="bg-white rounded-2xl border ${done ? 'border-slate-200 bg-slate-50/70' : 'border-slate-300/90 shadow-2xs'} p-4 sm:p-5 transition">
+          <div class="flex items-start gap-3.5 sm:gap-4">
+            <!-- Completion Badge (Read-only for team; optional local-only demo toggle) -->
+            ${
+              state.localDemoEnabled
+                ? `<button type="button" data-demo-toggle="${escapeHtml(item.id)}" aria-pressed="${done}" title="Local-only demo toggle (NOT saved to live site)" class="mt-0.5 w-7 h-7 rounded-xl border-2 flex items-center justify-center shrink-0 transition cursor-pointer ${
+                    done
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-white border-slate-400 hover:border-teal-700 text-transparent'
+                  }">
+                    <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                  </button>`
+                : `<div class="mt-0.5 w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
+                    done
+                      ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                      : 'bg-amber-50 border-amber-300 text-amber-800'
+                  }" aria-label="${done ? 'Completed' : 'Open'}">
+                    <i data-lucide="${done ? 'check' : 'clock'}" class="w-4 h-4 stroke-[2.5]"></i>
+                  </div>`
+            }
+
+            <div class="flex-1 min-w-0 space-y-2.5">
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-900 text-white">
+                  ${escapeHtml(item.space)}
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dept.badge}">
+                  <span class="w-1.5 h-1.5 rounded-full ${dept.dot}"></span>
+                  ${escapeHtml(item.department)}
+                </span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${prio}">
+                  ${escapeHtml(item.priority)}
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                  done ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-950'
+                }">
+                  ${done ? 'DONE' : 'OPEN'}
+                </span>
+              </div>
+
+              <div>
+                <h3 class="text-sm sm:text-base font-semibold leading-snug ${done ? 'line-through text-slate-500' : 'text-slate-900'}">
+                  ${escapeHtml(item.title)}
+                </h3>
+                ${
+                  item.notes
+                    ? `<p class="text-xs sm:text-sm mt-1 leading-relaxed ${done ? 'text-slate-500' : 'text-slate-700'}">${escapeHtml(item.notes)}</p>`
+                    : ''
+                }
+              </div>
+
+              ${
+                media.length > 0
+                  ? `<div class="pt-1 flex flex-wrap gap-2">
+                      ${media
+                        .map((m, idx) => {
+                          const isVid = m.type === 'video' || /youtube|youtu\.be|vimeo|drive\.google\.com\/file/i.test(m.url || '');
+                          return `
+                            <button type="button" data-preview-item="${escapeHtml(item.id)}" data-media-idx="${idx}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-white hover:border-teal-700 transition text-left">
+                              <i data-lucide="${isVid ? 'play-circle' : 'image'}" class="w-4 h-4 text-teal-800 shrink-0"></i>
+                              <span class="text-xs font-semibold text-slate-900 truncate max-w-[210px]">${escapeHtml(m.label || (isVid ? 'Video' : 'Photo'))}</span>
+                            </button>
+                          `;
+                        })
+                        .join('')}
+                    </div>`
+                  : ''
+              }
+
+              ${item.updatedAt ? `<div class="text-[11px] text-slate-500">Updated ${escapeHtml(item.updatedAt)}</div>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderApp() {
+      const app = document.getElementById('app');
+      const total = state.items.length;
+      const doneCount = state.items.filter((i) => isItemDone(i)).length;
+      const openCount = total - doneCount;
+      const mediaCount = state.items.reduce((s, i) => s + (i.media?.length || 0), 0);
+      const filtered = getFilteredItems();
+
+      const hasFilters =
+        state.selectedSpace !== 'ALL' ||
+        state.selectedDept !== 'ALL' ||
+        state.selectedStatus !== 'ALL' ||
+        state.searchQuery.trim() !== '';
+
+      app.innerHTML = `
+        <!-- Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-teal-800 text-white flex items-center justify-center">
+                <i data-lucide="building-2" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">AptOps 12</h1>
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-900 text-white">
+                    <i data-lucide="eye" class="w-3 h-3"></i> Read-Only Team Viewer
+                  </span>
+                </div>
+                <p class="text-xs text-slate-600">12 Apartments + 7 Building Spaces · Source: ${escapeHtml(state.dataSourceLabel)}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="toggle-demo-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
+                state.localDemoEnabled
+                  ? 'bg-amber-100 text-amber-950 border-amber-400'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+              }">
+                <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+                <span>${state.localDemoEnabled ? 'Local Demo ON' : 'Local Demo Toggle'}</span>
+              </button>
+              <button id="open-report-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-800 text-white hover:bg-teal-900 transition">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+                <span>Generate Report</span>
+              </button>
+            </div>
+          </div>
+
+          ${
+            state.localDemoEnabled
+              ? `<div class="bg-amber-50 border-t border-amber-300 px-4 py-2 text-xs text-amber-950 text-center font-medium">
+                  Local-only demo mode active: checkmarks here are <strong>NOT saved to the live site</strong> and reset on refresh.
+                 </div>`
+              : ''
+          }
+          ${
+            state.loadError
+              ? `<div class="bg-rose-50 border-t border-rose-300 px-4 py-2 text-xs text-rose-900 text-center font-medium">
+                  ${escapeHtml(state.loadError)}
+                 </div>`
+              : ''
+          }
+        </header>
+
+        <!-- Main -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <!-- KPI Strip -->
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 no-print" aria-label="Summary metrics">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs font-semibold text-slate-600">Open Items</div>
+              <div class="text-2xl font-bold text-amber-800 mt-0.5">${openCount}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs font-semibold text-slate-600">Done Items</div>
+              <div class="text-2xl font-bold text-emerald-800 mt-0.5">${doneCount}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs font-semibold text-slate-600">Media Links</div>
+              <div class="text-2xl font-bold text-slate-900 mt-0.5">${mediaCount}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs font-semibold text-slate-600">Total Tasks</div>
+              <div class="text-2xl font-bold text-slate-900 mt-0.5">${total}</div>
+            </div>
+          </section>
+
+          <!-- Filters -->
+          <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 no-print" aria-label="Filters">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <!-- Department Filter -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-dept-filter="ALL" class="dept-filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
+                  state.selectedDept === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
+                }">All Departments</button>
+                ${DEPARTMENTS.map((dept) => {
+                  const st = DEPT_STYLES[dept];
+                  const active = state.selectedDept === dept;
+                  const c = state.items.filter((i) => i.department === dept && !isItemDone(i)).length;
+                  return `
+                    <button type="button" data-dept-filter="${dept}" class="dept-filter-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
+                      active ? st.pillActive : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
+                    }">
+                      <i data-lucide="${st.icon}" class="w-3.5 h-3.5"></i>
+                      <span>${dept}</span>
+                      <span class="px-1.5 py-0.2 rounded-full text-[11px] font-bold ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-700 border border-slate-200'}">${c}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- Status & Search -->
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 self-start sm:self-auto">
+                  ${['ALL', 'OPEN', 'DONE']
+                    .map(
+                      (st) => `<button type="button" data-status-filter="${st}" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        state.selectedStatus === st ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-700 hover:text-slate-950'
+                      }">${st === 'ALL' ? 'All' : st === 'OPEN' ? 'Open' : 'Done'}</button>`
+                    )
+                    .join('')}
+                </div>
+                <div class="relative flex-1 sm:w-56">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input id="search-input" type="search" value="${escapeHtml(state.searchQuery)}" placeholder="Search tasks, notes..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 outline-none" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Apartments + 7 Building Spaces -->
+            <div class="pt-3 border-t border-slate-200 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Apartments (01–12)</span>
+                ${
+                  hasFilters
+                    ? `<button id="reset-filters-btn" type="button" class="text-xs font-semibold text-teal-800 hover:underline inline-flex items-center gap-1">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset filters
+                       </button>`
+                    : ''
+                }
+              </div>
+              <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-13 gap-1.5">
+                <button type="button" data-space-filter="ALL" class="space-filter-btn px-2.5 py-2 rounded-xl text-xs font-semibold border transition ${
+                  state.selectedSpace === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                }">All</button>
+                ${renderSpaceButtons(APARTMENTS)}
+              </div>
+
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 pt-1">Building Spaces</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+                ${BUILDING_SPACES.map((sp) => {
+                  const active = state.selectedSpace === sp.id;
+                  const openCountSp = state.items.filter((i) => i.space === sp.id && !isItemDone(i)).length;
+                  return `
+                    <button type="button" data-space-filter="${escapeHtml(sp.id)}" class="space-filter-btn px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${
+                      active
+                        ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
+                        : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                    }">
+                      <span>${escapeHtml(sp.label)}</span>
+                      ${openCountSp > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${active ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900'}">${openCountSp}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </section>
+
+          <!-- Results Heading -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">
+              ${state.selectedSpace === 'ALL' ? 'All Spaces' : escapeHtml(state.selectedSpace)}
+              ${state.selectedDept !== 'ALL' ? ` · ${escapeHtml(state.selectedDept)}` : ''}
+              <span class="ml-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-800">${filtered.length}</span>
+            </h2>
+          </div>
+
+          <!-- Task List -->
+          ${
+            filtered.length === 0
+              ? `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
+                  <p class="text-sm font-semibold text-slate-800">No items match the current filters.</p>
+                  <button id="empty-reset-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800">Reset Filters</button>
+                 </div>`
+              : `<section class="space-y-3" aria-label="Tasks">${filtered.map(renderTaskCard).join('')}</section>`
+          }
+        </main>
+
+        <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <span>AptOps 12 Read-Only Team Viewer — Updates are managed by the site owner.</span>
+            <span>Click any photo or video button to preview.</span>
+          </div>
+        </footer>
+      `;
+
+      lucide.createIcons();
+      bindEvents();
+    }
+
+    function bindEvents() {
+      document.getElementById('toggle-demo-btn')?.addEventListener('click', () => {
+        state.localDemoEnabled = !state.localDemoEnabled;
+        renderApp();
+      });
+
+      document.getElementById('open-report-btn')?.addEventListener('click', openReportModal);
+
+      document.querySelectorAll('.dept-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedDept = btn.getAttribute('data-dept-filter');
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('.status-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedStatus = btn.getAttribute('data-status-filter');
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('.space-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedSpace = btn.getAttribute('data-space-filter');
+          renderApp();
+        });
+      });
+
+      const resetFilters = () => {
+        state.selectedSpace = 'ALL';
+        state.selectedDept = 'ALL';
+        state.selectedStatus = 'ALL';
+        state.searchQuery = '';
+        renderApp();
+      };
+      document.getElementById('reset-filters-btn')?.addEventListener('click', resetFilters);
+      document.getElementById('empty-reset-btn')?.addEventListener('click', resetFilters);
+
+      const searchInput = document.getElementById('search-input');
+      searchInput?.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderApp();
+        const updated = document.getElementById('search-input');
+        if (updated) {
+          updated.focus();
+          updated.setSelectionRange(updated.value.length, updated.value.length);
+        }
+      });
+
+      document.querySelectorAll('[data-demo-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-demo-toggle');
+          const item = state.items.find((i) => i.id === id);
+          if (!item) return;
+          const next = isItemDone(item) ? 'Open' : 'Done';
+          state.localDemoOverrides[id] = next;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-preview-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const itemId = btn.getAttribute('data-preview-item');
+          const idx = Number(btn.getAttribute('data-media-idx'));
+          const item = state.items.find((i) => i.id === itemId);
+          const media = item?.media?.[idx];
+          if (item && media) openMediaModal(item, media);
+        });
+      });
+    }
+
+    function openMediaModal(item, media) {
+      const modal = document.getElementById('media-modal');
+      document.getElementById('media-modal-badge').textContent = `${item.space} · ${item.department}`;
+      document.getElementById('media-modal-title').textContent = media.label || item.title;
+
+      const body = document.getElementById('media-modal-body');
+      const footer = document.getElementById('media-modal-footer');
+      const parsed = parseMediaUrl(media.url);
+
+      if (!parsed) {
+        body.innerHTML = `<p class="text-sm text-rose-700">Invalid media URL.</p>`;
+      } else if (parsed.kind === 'image') {
+        body.innerHTML = `<img src="${escapeHtml(parsed.imageUrl)}" alt="${escapeHtml(media.label || item.title)}" class="max-h-[62vh] w-auto max-w-full rounded-xl object-contain" />`;
+      } else if (parsed.kind === 'video') {
+        body.innerHTML = `<video src="${escapeHtml(parsed.videoUrl)}" controls class="w-full max-h-[60vh] rounded-xl bg-black"></video>`;
+      } else if (parsed.kind === 'youtube' || parsed.kind === 'vimeo' || parsed.kind === 'gdrive') {
+        body.innerHTML = `
+          <div class="w-full aspect-video rounded-xl overflow-hidden bg-slate-900">
+            <iframe src="${escapeHtml(parsed.embedUrl)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="text-center space-y-3 py-8">
+            <p class="text-sm font-semibold text-slate-900">External Link</p>
+            <p class="text-xs text-slate-600 break-all max-w-md mx-auto">${escapeHtml(parsed.originalUrl)}</p>
+          </div>
+        `;
+      }
+
+      footer.innerHTML = `
+        <span class="truncate max-w-md">${escapeHtml(media.url || '')}</span>
+        <a href="${escapeHtml(media.url || '#')}" target="_blank" rel="noopener noreferrer" class="text-teal-800 font-semibold hover:underline inline-flex items-center gap-1">
+          Open in New Tab <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+        </a>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeMediaModal() {
+      const modal = document.getElementById('media-modal');
+      document.getElementById('media-modal-body').innerHTML = '';
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Report Generator
+    function initReportSpaceOptions() {
+      const sel = document.getElementById('report-space-filter');
+      ALL_SPACES.forEach((sp) => {
+        const opt = document.createElement('option');
+        opt.value = sp.id;
+        opt.textContent = sp.label;
+        sel.appendChild(opt);
+      });
+    }
+
+    function getReportItems() {
+      const space = document.getElementById('report-space-filter').value;
+      const dept = document.getElementById('report-dept-filter').value;
+      const status = document.getElementById('report-status-filter').value;
+
+      return state.items.filter((item) => {
+        if (space !== 'ALL' && item.space !== space) return false;
+        if (dept !== 'ALL' && item.department !== dept) return false;
+        const done = isItemDone(item);
+        if (status === 'OPEN' && done) return false;
+        if (status === 'DONE' && !done) return false;
+        return true;
+      });
+    }
+
+    function renderReport() {
+      const items = getReportItems();
+      const done = items.filter((i) => isItemDone(i)).length;
+      const open = items.length - done;
+      const rate = items.length ? Math.round((done / items.length) * 100) : 0;
+
+      const deptBreakdown = DEPARTMENTS.map((d) => {
+        const di = items.filter((i) => i.department === d);
+        const dDone = di.filter((i) => isItemDone(i)).length;
+        return { dept: d, total: di.length, done: dDone, open: di.length - dDone };
+      });
+
+      document.getElementById('report-content').innerHTML = `
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
+          <div>
+            <h3 class="text-xl font-bold text-slate-900">AptOps 12 — Team Report</h3>
+            <p class="text-xs text-slate-600">Source: ${escapeHtml(state.dataSourceLabel)} · Generated ${new Date().toLocaleString()}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+            <div class="text-xs text-amber-900 font-medium">Open</div>
+            <div class="text-xl font-bold text-amber-950">${open}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div class="text-xs text-emerald-900 font-medium">Done (${rate}%)</div>
+            <div class="text-xl font-bold text-emerald-950">${done}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-xs text-slate-700 font-medium">Total</div>
+            <div class="text-xl font-bold text-slate-900">${items.length}</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-700">
+              <tr>
+                <th class="py-2.5 px-4 font-semibold">Department</th>
+                <th class="py-2.5 px-4 font-semibold text-right">Open</th>
+                <th class="py-2.5 px-4 font-semibold text-right">Done</th>
+                <th class="py-2.5 px-4 font-semibold text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${deptBreakdown
+                .map(
+                  (r) => `<tr>
+                    <td class="py-2.5 px-4 font-medium text-slate-900">${r.dept}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold text-amber-800">${r.open}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold text-emerald-800">${r.done}</td>
+                    <td class="py-2.5 px-4 text-right text-slate-800">${r.total}</td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="space-y-2">
+          ${items
+            .map(
+              (i) => `<div class="p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                <div>
+                  <span class="font-bold text-slate-900">${escapeHtml(i.space)}</span> ·
+                  <span class="text-slate-700">${escapeHtml(i.department)}</span> ·
+                  <span class="font-semibold ${isItemDone(i) ? 'text-emerald-800' : 'text-amber-800'}">[${isItemDone(i) ? 'DONE' : 'OPEN'}]</span>
+                  <span class="font-medium text-slate-900">${escapeHtml(i.title)}</span>
+                </div>
+                <span class="text-xs text-slate-500">${(i.media?.length || 0)} media</span>
+              </div>`
+            )
+            .join('')}
+        </div>
+      `;
+    }
+
+    function buildSummaryText() {
+      const items = getReportItems();
+      const done = items.filter((i) => isItemDone(i)).length;
+      const lines = [
+        'APTOPS 12 — SUMMARY REPORT',
+        `Generated: ${new Date().toLocaleString()}`,
+        `Open: ${items.length - done} | Done: ${done} | Total: ${items.length}`,
+        '----------------------------------------',
+      ];
+      items.forEach((i) => {
+        lines.push(`[${isItemDone(i) ? 'DONE' : 'OPEN'}] ${i.space} | ${i.department} | ${i.title}`);
+      });
+      return lines.join('\n');
+    }
+
+    function exportCsv() {
+      const items = getReportItems();
+      const headers = ['Space', 'Department', 'Priority', 'Status', 'Title', 'Notes', 'Updated At', 'Media Count'];
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [
+        headers.map(esc).join(','),
+        ...items.map((i) =>
+          [i.space, i.department, i.priority, getEffectiveStatus(i), i.title, i.notes, i.updatedAt, i.media?.length || 0]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aptops-12-report-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      document.getElementById('report-feedback').textContent = 'CSV downloaded.';
+    }
+
+    function openReportModal() {
+      renderReport();
+      const modal = document.getElementById('report-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeReportModal() {
+      const modal = document.getElementById('report-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.getElementById('report-feedback').textContent = '';
+    }
+
+    function setupModals() {
+      document.getElementById('close-media-modal').addEventListener('click', closeMediaModal);
+      document.getElementById('media-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'media-modal') closeMediaModal();
+      });
+
+      document.getElementById('close-report-modal').addEventListener('click', closeReportModal);
+      document.getElementById('report-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'report-modal') closeReportModal();
+      });
+
+      ['report-space-filter', 'report-dept-filter', 'report-status-filter'].forEach((id) => {
+        document.getElementById(id).addEventListener('change', renderReport);
+      });
+
+      document.getElementById('copy-report-btn').addEventListener('click', async () => {
+        const fb = document.getElementById('report-feedback');
+        try {
+          await navigator.clipboard.writeText(buildSummaryText());
+          fb.textContent = 'Summary copied to clipboard.';
+        } catch {
+          fb.textContent = 'Copy not permitted in this browser context.';
+        }
+      });
+
+      document.getElementById('export-csv-btn').addEventListener('click', exportCsv);
+      document.getElementById('print-report-btn').addEventListener('click', () => window.print());
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!document.getElementById('media-modal').classList.contains('hidden')) closeMediaModal();
+          else if (!document.getElementById('report-modal').classList.contains('hidden')) closeReportModal();
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      initReportSpaceOptions();
+      setupModals();
+      await loadTasksData();
+      renderApp();
+    });
+  </script>
+</body>
+</html>
