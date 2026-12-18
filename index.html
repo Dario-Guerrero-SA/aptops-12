@@ -82,6 +82,30 @@
     </div>
   </dialog>
 
+  <!-- Inline Media Lightbox Modal -->
+  <dialog id="lightbox-dialog" class="rounded-2xl border border-slate-200 bg-slate-950 text-white p-0 shadow-2xl w-full max-w-4xl backdrop:bg-slate-950/75">
+    <div class="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
+      <div class="min-w-0">
+        <div id="lightbox-label" class="text-[11px] font-bold uppercase tracking-wider text-teal-300"></div>
+        <div id="lightbox-title" class="text-sm font-semibold text-white truncate"></div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="lightbox-zoom-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-100 hover:bg-slate-700 transition">
+          <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          <span>Zoom 1.6x</span>
+        </button>
+        <a id="lightbox-external-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 text-white hover:bg-teal-600 transition">
+          <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          <span>Open in Google Drive</span>
+        </a>
+        <button id="close-lightbox-btn" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 hover:bg-slate-200 transition">
+          Close
+        </button>
+      </div>
+    </div>
+    <div id="lightbox-stage" class="p-5 bg-slate-950 flex items-center justify-center min-h-[340px] max-h-[75vh] overflow-auto"></div>
+  </dialog>
+
   <script>
     /**
      * Published Google Sheet CSV source for Hygge House Downtown.
@@ -249,67 +273,135 @@
       return match ? match[1] : null;
     }
 
-    function renderMediaCard(label, rawUrls) {
+    function buildMediaDescriptor(url, label, taskTitle) {
+      const ytId = extractYouTubeId(url);
+      if (ytId) {
+        return {
+          kind: "youtube",
+          embedUrl: `https://www.youtube.com/embed/${ytId}`,
+          thumbUrl: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+          externalUrl: url,
+          externalLabel: "Watch on YouTube",
+          label,
+          title: taskTitle,
+        };
+      }
+
+      const vimeoId = extractVimeoId(url);
+      if (vimeoId) {
+        return {
+          kind: "vimeo",
+          embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+          thumbUrl: "",
+          externalUrl: url,
+          externalLabel: "Watch on Vimeo",
+          label,
+          title: taskTitle,
+        };
+      }
+
+      const driveId = extractDriveId(url);
+      if (driveId) {
+        return {
+          kind: "drive",
+          driveId,
+          thumbUrl: `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w800`,
+          previewUrl: `https://drive.google.com/file/d/${encodeURIComponent(driveId)}/preview`,
+          externalUrl: url,
+          externalLabel: "Open in Google Drive",
+          label,
+          title: taskTitle,
+        };
+      }
+
+      return {
+        kind: "image",
+        thumbUrl: url,
+        fullUrl: url,
+        externalUrl: url,
+        externalLabel: "Open media link",
+        label,
+        title: taskTitle,
+      };
+    }
+
+    function encodeMediaPayload(descriptor) {
+      return encodeURIComponent(JSON.stringify(descriptor));
+    }
+
+    function decodeMediaPayload(encoded) {
+      try {
+        return JSON.parse(decodeURIComponent(encoded || ""));
+      } catch {
+        return null;
+      }
+    }
+
+    function renderMediaCard(label, rawUrls, taskTitle) {
       const urls = splitUrls(rawUrls);
       if (!urls.length) {
         return `
-          <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-center min-h-[112px]">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</div>
-            <div class="text-xs text-slate-500 mt-1">No media attached</div>
+          <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-3 flex items-center justify-between min-h-[112px]">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">No media attached</div>
+            </div>
+            <i data-lucide="image-off" class="w-4 h-4 text-slate-300"></i>
           </div>
         `;
       }
 
-      const blocks = urls.map((url) => {
-        const ytId = extractYouTubeId(url);
-        if (ytId) {
+      const tiles = urls.map((url) => {
+        const desc = buildMediaDescriptor(url, label, taskTitle);
+        const payload = encodeMediaPayload(desc);
+
+        if (desc.kind === "youtube" || desc.kind === "vimeo") {
           return `
-            <div class="space-y-1.5">
-              <div class="aspect-video w-full overflow-hidden rounded-lg bg-slate-900 border border-slate-200">
-                <iframe src="https://www.youtube.com/embed/${escapeAttr(ytId)}" class="w-full h-full" allowfullscreen loading="lazy"></iframe>
+            <button type="button" data-lightbox="${payload}" class="group relative h-[148px] w-full rounded-lg overflow-hidden bg-slate-900 border border-slate-200 text-left focus:outline-none focus:ring-2 focus:ring-teal-700">
+              ${desc.thumbUrl
+                ? `<img src="${escapeAttr(desc.thumbUrl)}" alt="${escapeAttr(label)}" loading="lazy" class="w-full h-full object-cover transition duration-300 group-hover:scale-105 opacity-90" />`
+                : `<div class="w-full h-full flex items-center justify-center text-slate-300 text-xs font-semibold">Video Preview</div>`
+              }
+              <div class="absolute inset-0 bg-slate-950/35 group-hover:bg-slate-950/20 transition flex flex-col items-center justify-center gap-1">
+                <span class="w-10 h-10 rounded-full bg-white/95 text-slate-900 flex items-center justify-center shadow-md">
+                  <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
+                </span>
+                <span class="text-[11px] font-semibold text-white drop-shadow">Play inline</span>
               </div>
-              <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-                <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Watch on YouTube
-              </a>
-            </div>
+            </button>
           `;
         }
-
-        const vimeoId = extractVimeoId(url);
-        if (vimeoId) {
-          return `
-            <div class="space-y-1.5">
-              <div class="aspect-video w-full overflow-hidden rounded-lg bg-slate-900 border border-slate-200">
-                <iframe src="https://player.vimeo.com/video/${escapeAttr(vimeoId)}" class="w-full h-full" allowfullscreen loading="lazy"></iframe>
-              </div>
-              <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-                <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Watch on Vimeo
-              </a>
-            </div>
-          `;
-        }
-
-        const driveId = extractDriveId(url);
-        const previewSrc = driveId
-          ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1000`
-          : url;
 
         return `
-          <div class="space-y-1.5">
-            <div class="overflow-hidden rounded-lg bg-slate-100 border border-slate-200">
-              <img src="${escapeAttr(previewSrc)}" alt="${escapeAttr(label)}" loading="lazy" class="w-full h-44 object-cover" onerror="this.closest('div').classList.add('hidden')" />
+          <button type="button" data-lightbox="${payload}" class="group relative h-[148px] w-full rounded-lg overflow-hidden bg-slate-100 border border-slate-200 text-left focus:outline-none focus:ring-2 focus:ring-teal-700">
+            <img
+              src="${escapeAttr(desc.thumbUrl)}"
+              alt="${escapeAttr(label)}"
+              loading="lazy"
+              class="w-full h-full object-cover transition duration-300 group-hover:scale-105"
+              onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');"
+            />
+            <div class="hidden w-full h-full p-3 flex flex-col items-center justify-center text-center bg-slate-50 text-slate-600">
+              <i data-lucide="film" class="w-5 h-5 text-slate-400 mb-1"></i>
+              <span class="text-[11px] font-semibold">Preview in Lightbox</span>
             </div>
-            <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ${driveId ? "Open in Google Drive" : "Open media link"}
-            </a>
-          </div>
+            <div class="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-slate-950/75 via-slate-950/35 to-transparent flex items-center justify-between text-[11px] font-medium text-white opacity-95 group-hover:opacity-100">
+              <span class="inline-flex items-center gap-1">
+                <i data-lucide="maximize-2" class="w-3 h-3"></i> Inspect
+              </span>
+              <span class="text-slate-200">${desc.kind === "drive" ? "Drive" : "Photo"}</span>
+            </div>
+          </button>
         `;
       }).join("");
 
       return `
-        <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">${escapeHtml(label)}</div>
-          <div class="space-y-3">${blocks}</div>
+        <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">${escapeHtml(label)}</div>
+            <div class="text-[11px] text-slate-400">${urls.length} ${urls.length === 1 ? "item" : "items"}</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${tiles}</div>
         </div>
       `;
     }
@@ -529,8 +621,8 @@
                             </div>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                              ${renderMediaCard("Before / Issue", task.media)}
-                              ${renderMediaCard("After / Result", task.afterMedia)}
+                              ${renderMediaCard("Before / Issue", task.media, task.title)}
+                              ${renderMediaCard("After / Result", task.afterMedia, task.title)}
                             </div>
                           </div>
                         </div>
@@ -546,9 +638,87 @@
       bindEvents();
     }
 
+    let lightboxZoomed = false;
+
+    function openLightbox(descriptor) {
+      if (!descriptor) return;
+      const dialog = document.getElementById("lightbox-dialog");
+      const stage = document.getElementById("lightbox-stage");
+      const zoomBtn = document.getElementById("lightbox-zoom-btn");
+      const extLink = document.getElementById("lightbox-external-link");
+
+      lightboxZoomed = false;
+      document.getElementById("lightbox-label").textContent = descriptor.label || "Media Preview";
+      document.getElementById("lightbox-title").textContent = descriptor.title || "";
+      extLink.href = descriptor.externalUrl || "#";
+      extLink.querySelector("span").textContent = descriptor.externalLabel || "Open in Google Drive";
+
+      if (descriptor.kind === "youtube" || descriptor.kind === "vimeo") {
+        zoomBtn.classList.add("hidden");
+        stage.innerHTML = `
+          <div class="w-full aspect-video rounded-xl overflow-hidden bg-black border border-slate-800">
+            <iframe src="${escapeAttr(descriptor.embedUrl)}" class="w-full h-full" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+          </div>
+        `;
+      } else if (descriptor.kind === "drive") {
+        zoomBtn.classList.remove("hidden");
+        zoomBtn.querySelector("span").textContent = "Zoom 1.6x";
+        stage.innerHTML = `
+          <div class="w-full space-y-3">
+            <div id="lightbox-drive-wrap" class="w-full h-[58vh] rounded-xl overflow-hidden bg-slate-900 border border-slate-800 transition-transform duration-200 origin-center">
+              <iframe src="${escapeAttr(descriptor.previewUrl)}" class="w-full h-full" allow="autoplay"></iframe>
+            </div>
+            <p class="text-[11px] text-slate-400 text-center">
+              If Google Drive blocks embedded preview for restricted files, use <span class="text-slate-200 font-medium">Open in Google Drive</span> above.
+            </p>
+          </div>
+        `;
+      } else {
+        zoomBtn.classList.remove("hidden");
+        zoomBtn.querySelector("span").textContent = "Zoom 1.6x";
+        stage.innerHTML = `
+          <img
+            id="lightbox-img"
+            src="${escapeAttr(descriptor.fullUrl || descriptor.thumbUrl)}"
+            alt="${escapeAttr(descriptor.title || "Preview")}"
+            class="max-h-[65vh] w-auto max-w-full rounded-xl object-contain transition-transform duration-200 cursor-zoom-in"
+          />
+        `;
+        document.getElementById("lightbox-img")?.addEventListener("click", toggleLightboxZoom);
+      }
+
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      lucide.createIcons();
+    }
+
+    function toggleLightboxZoom() {
+      lightboxZoomed = !lightboxZoomed;
+      const zoomBtn = document.getElementById("lightbox-zoom-btn");
+      const img = document.getElementById("lightbox-img");
+      const driveWrap = document.getElementById("lightbox-drive-wrap");
+      if (img) {
+        img.style.transform = lightboxZoomed ? "scale(1.6)" : "scale(1)";
+        img.classList.toggle("cursor-zoom-in", !lightboxZoomed);
+        img.classList.toggle("cursor-zoom-out", lightboxZoomed);
+      }
+      if (driveWrap) {
+        driveWrap.style.transform = lightboxZoomed ? "scale(1.25)" : "scale(1)";
+      }
+      if (zoomBtn) {
+        zoomBtn.querySelector("span").textContent = lightboxZoomed ? "Reset Zoom" : "Zoom 1.6x";
+      }
+    }
+
     function bindEvents() {
       document.getElementById("refresh-sheet-btn")?.addEventListener("click", () => loadSheet(true));
       document.getElementById("open-report-btn")?.addEventListener("click", openReportModal);
+
+      document.querySelectorAll("[data-lightbox]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const payload = decodeMediaPayload(btn.dataset.lightbox);
+          openLightbox(payload);
+        });
+      });
 
       document.querySelectorAll("[data-dept]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -629,8 +799,20 @@
 
     document.addEventListener("DOMContentLoaded", () => {
       const dialog = document.getElementById("report-dialog");
+      const lightbox = document.getElementById("lightbox-dialog");
       document.getElementById("close-report-btn")?.addEventListener("click", () => dialog.close());
       document.getElementById("print-report-btn")?.addEventListener("click", () => window.print());
+      document.getElementById("close-lightbox-btn")?.addEventListener("click", () => {
+        document.getElementById("lightbox-stage").innerHTML = "";
+        lightbox.close();
+      });
+      document.getElementById("lightbox-zoom-btn")?.addEventListener("click", toggleLightboxZoom);
+      lightbox?.addEventListener("click", (e) => {
+        if (e.target === lightbox) {
+          document.getElementById("lightbox-stage").innerHTML = "";
+          lightbox.close();
+        }
+      });
       document.getElementById("copy-report-btn")?.addEventListener("click", async () => {
         const statusEl = document.getElementById("report-copy-status");
         const text = document.getElementById("report-text").textContent || "";
