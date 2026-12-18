@@ -1,147 +1,154 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hygge House Downtown — Operations Viewer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
   <style>
-    :root {
-      --bg: #f6f8fa;
-      --card: #ffffff;
-      --ink: #0f172a;
-      --muted: #64748b;
-      --line: #e2e8f0;
-      --accent: #0f172a;
-      --ok: #15803d;
-      --ok-bg: #dcfce7;
-      --low: #475569; --low-bg: #f1f5f9;
-      --normal: #1d4ed8; --normal-bg: #dbeafe;
-      --high: #c2410c; --high-bg: #ffedd5;
-      --critical: #b91c1c; --critical-bg: #fee2e2;
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
     }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 64px; }
-    header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-    .brand h1 { margin: 0; font-size: 24px; display: flex; align-items: center; gap: 10px; }
-    .badge-ro { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #e2e8f0; color: #334155; }
-    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-    .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 9px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; }
-    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
-    .stat .k { font-size: 12px; color: var(--muted); }
-    .stat .v { font-size: 28px; font-weight: 800; margin-top: 4px; }
-    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 18px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-    .row:last-child { margin-bottom: 0; }
-    .chip { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-    .space-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; min-width: 84px; text-align: center; }
-    .space-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-    .grid-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-    .sec-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin: 10px 0 6px; }
-    input[type="search"] { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-width: 220px; font-size: 14px; }
-    .tasks { display: grid; gap: 12px; }
-    .task { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; }
-    .task.done { background: #f8fafc; border-color: #cbd5e1; }
-    .check { width: 28px; height: 28px; border-radius: 999px; border: 2px solid #94a3b8; display: grid; place-items: center; font-weight: 800; margin-top: 2px; }
-    .task.done .check { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
-    .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-    .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #f1f5f9; color: #0f172a; }
-    .prio-low { background: var(--low-bg); color: var(--low); }
-    .prio-normal { background: var(--normal-bg); color: var(--normal); }
-    .prio-high { background: var(--high-bg); color: var(--high); }
-    .prio-critical { background: var(--critical-bg); color: var(--critical); }
-    .status-done { background: var(--ok-bg); color: var(--ok); }
-    .status-open { background: #fef3c7; color: #92400e; }
-    .title { margin: 0 0 6px; font-size: 17px; font-weight: 750; }
-    .task.done .title { text-decoration: line-through; color: #475569; }
-    .notes { margin: 0 0 10px; color: #334155; font-size: 14px; white-space: pre-wrap; }
-    .meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; }
-    .media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
-    .media-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: #fff; }
-    .media-box h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-    .media-box img, .media-box iframe { width: 100%; max-height: 240px; object-fit: cover; border-radius: 8px; border: 0; background: #f1f5f9; }
-    .media-link { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #0f172a; }
-    dialog { border: 1px solid var(--line); border-radius: 16px; max-width: 780px; width: 94vw; padding: 20px; }
-    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 12px; overflow: auto; font-size: 12px; }
-    @media print { .no-print, .btn, .panel { display: none !important; } body { background: #fff; } }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      dialog::backdrop {
+        background: #ffffff !important;
+      }
+    }
   </style>
 </head>
-<body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <h1>Hygge House Downtown <span class="badge-ro">Read-Only Team Viewer</span></h1>
-        <div class="sub" id="syncStatus">SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV</div>
+<body class="bg-[#f4f6f8] text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-950">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Report Modal -->
+  <dialog id="report-dialog" class="rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl w-full max-w-3xl backdrop:bg-slate-950/50">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 no-print">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-teal-900 text-white flex items-center justify-center">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Hygge House Downtown — Report</h2>
+          <p class="text-xs text-slate-500">Filtered read-only export summary</p>
+        </div>
       </div>
-      <div class="row no-print" style="margin:0">
-        <button class="btn" id="refreshBtn">Refresh Sheet</button>
-        <button class="btn primary" id="reportBtn">Generate Report</button>
-      </div>
-    </header>
-
-    <section class="stats">
-      <div class="stat"><div class="k">Open Items</div><div class="v" id="statOpen">0</div></div>
-      <div class="stat"><div class="k">Done Items</div><div class="v" id="statDone">0</div></div>
-      <div class="stat"><div class="k">Media Links</div><div class="v" id="statMedia">0</div></div>
-      <div class="stat"><div class="k">Total Tasks</div><div class="v" id="statTotal">0</div></div>
-    </section>
-
-    <section class="panel no-print">
-      <div class="row">
-        <button class="chip active" data-dept="All">All Departments</button>
-        <button class="chip" data-dept="Maintenance">Maintenance</button>
-        <button class="chip" data-dept="Cleaning">Cleaning</button>
-        <button class="chip" data-dept="Purchases">Purchases</button>
-        <button class="chip" data-dept="Other">Other</button>
-        <span style="flex:1"></span>
-        <button class="chip active" data-status="All">All</button>
-        <button class="chip" data-status="Open">Open</button>
-        <button class="chip" data-status="Done">Done</button>
-        <input type="search" id="searchInput" placeholder="Search ID, tasks, notes..." />
-      </div>
-
-      <div class="sec-label">Apartments (SJ 1–SJ 12)</div>
-      <div class="grid-spaces" id="aptGrid"></div>
-
-      <div class="sec-label">Building Spaces</div>
-      <div class="grid-spaces" id="spaceGrid"></div>
-    </section>
-
-    <section class="tasks" id="tasksList"></section>
-  </div>
-
-  <dialog id="reportDialog">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-      <h3 style="margin:0">Hygge House Downtown — Report</h3>
-      <div style="display:flex;gap:8px">
-        <button class="btn" id="copyReportBtn">Copy Text</button>
-        <button class="btn" onclick="window.print()">Print / PDF</button>
-        <button class="btn" id="closeReportBtn">Close</button>
+      <div class="flex items-center gap-2">
+        <button id="copy-report-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy Text</span>
+        </button>
+        <button id="print-report-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+          <span>Print / PDF</span>
+        </button>
+        <button id="close-report-btn" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition">
+          Close
+        </button>
       </div>
     </div>
-    <pre id="reportText"></pre>
+    <div class="p-6">
+      <pre id="report-text" class="bg-slate-950 text-slate-100 rounded-xl p-4 text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap"></pre>
+      <p id="report-copy-status" class="mt-2 text-xs font-medium text-emerald-700 h-4"></p>
+    </div>
   </dialog>
 
   <script>
+    /**
+     * Published Google Sheet CSV source for Hygge House Downtown.
+     * Expected headers: id, space, department, priority, status, title, notes, updatedAt, media, afterMedia, completedAt
+     */
     const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSiKsT_ECMkzYxFgsWbfIOSNhKTdc0fMyyHm8S-wUPE2iK9gjASP0c2SzT6H1e1Ms3xyZGXl1TcxseP/pub?gid=0&single=true&output=csv";
 
-    const APTS = Array.from({ length: 12 }, (_, i) => `SJ ${i + 1}`);
-    const BUILDING_SPACES = ["Ground Floor", "2nd Floor", "3rd Floor", "4th Floor", "5th Floor", "Lift", "Storage"];
-    const ALL_SPACES = ["All", ...APTS, ...BUILDING_SPACES];
+    const APARTMENTS = Array.from({ length: 12 }, (_, idx) => `SJ ${idx + 1}`);
+    const BUILDING_SPACES = [
+      "Ground Floor",
+      "2nd Floor",
+      "3rd Floor",
+      "4th Floor",
+      "5th Floor",
+      "Lift",
+      "Storage",
+    ];
+    const DEPARTMENTS = ["Maintenance", "Cleaning", "Purchases", "Other"];
 
-    let state = { dept: "All", status: "All", space: "All", q: "", tasks: [] };
+    const DEPT_META = {
+      Maintenance: { icon: "wrench", pill: "bg-amber-50 text-amber-900 border-amber-200", dot: "bg-amber-500" },
+      Cleaning: { icon: "sparkles", pill: "bg-sky-50 text-sky-900 border-sky-200", dot: "bg-sky-500" },
+      Purchases: { icon: "shopping-bag", pill: "bg-violet-50 text-violet-900 border-violet-200", dot: "bg-violet-500" },
+      Other: { icon: "layers", pill: "bg-slate-100 text-slate-800 border-slate-200", dot: "bg-slate-500" },
+    };
 
+    const PRIORITY_META = {
+      Low: "bg-slate-100 text-slate-700 border-slate-200",
+      Normal: "bg-blue-50 text-blue-800 border-blue-200",
+      High: "bg-orange-50 text-orange-800 border-orange-200",
+      Critical: "bg-rose-50 text-rose-800 border-rose-200",
+    };
+
+    const state = {
+      tasks: [],
+      selectedSpace: "All",
+      selectedDept: "All",
+      selectedStatus: "All",
+      searchQuery: "",
+      syncStatus: "SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV",
+      isLoading: false,
+      hasError: false,
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function escapeAttr(value) {
+      return String(value ?? "").replace(/"/g, "&quot;");
+    }
+
+    // Normalize "Apt 09", "SJ 09", "sj9", etc. -> "SJ 9"
     function normalizeSpace(raw) {
-      const s = String(raw || "").trim();
-      const aptMatch = s.match(/^(?:apt|sj)\s*0?(\d{1,2})$/i);
-      if (aptMatch) {
-        const n = Number(aptMatch[1]);
-        if (n >= 1 && n <= 12) return `SJ ${n}`;
+      const cleaned = String(raw || "").trim();
+      const match = cleaned.match(/^(?:apt|sj)\s*0?(\d{1,2})$/i);
+      if (match) {
+        const num = Number(match[1]);
+        if (num >= 1 && num <= 12) return `SJ ${num}`;
       }
-      return s || "Other";
+      const buildingMatch = BUILDING_SPACES.find((b) => b.toLowerCase() === cleaned.toLowerCase());
+      return buildingMatch || cleaned || "Other";
     }
 
     function normalizePriority(raw) {
@@ -159,182 +166,484 @@
 
     function parseCSV(text) {
       const rows = [];
-      let cur = "", row = [], inQuotes = false;
+      let current = "";
+      let row = [];
+      let inQuotes = false;
+
       for (let i = 0; i < text.length; i++) {
-        const ch = text[i], next = text[i + 1];
-        if (ch === '"' && inQuotes && next === '"') { cur += '"'; i++; continue; }
-        if (ch === '"') { inQuotes = !inQuotes; continue; }
-        if (ch === "," && !inQuotes) { row.push(cur.trim()); cur = ""; continue; }
+        const ch = text[i];
+        const next = text[i + 1];
+        if (ch === '"' && inQuotes && next === '"') {
+          current += '"';
+          i++;
+          continue;
+        }
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+          continue;
+        }
+        if (ch === "," && !inQuotes) {
+          row.push(current.trim());
+          current = "";
+          continue;
+        }
         if ((ch === "\n" || ch === "\r") && !inQuotes) {
           if (ch === "\r" && next === "\n") i++;
-          row.push(cur.trim());
+          row.push(current.trim());
           if (row.some(Boolean)) rows.push(row);
-          row = []; cur = ""; continue;
+          row = [];
+          current = "";
+          continue;
         }
-        cur += ch;
+        current += ch;
       }
-      if (cur.length || row.length) { row.push(cur.trim()); if (row.some(Boolean)) rows.push(row); }
+      if (current.length || row.length) {
+        row.push(current.trim());
+        if (row.some(Boolean)) rows.push(row);
+      }
       if (!rows.length) return [];
-      const headers = rows[0].map(h => h.toLowerCase().replace(/\s+/g, ""));
-      return rows.slice(1).map((r, idx) => {
-        const obj = {};
-        headers.forEach((h, i) => obj[h] = r[i] || "");
+
+      const headers = rows[0].map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+      return rows.slice(1).map((cells, idx) => {
+        const record = {};
+        headers.forEach((h, i) => {
+          record[h] = cells[i] || "";
+        });
+        const deptRaw = record.department || "Other";
+        const department = DEPARTMENTS.find((d) => d.toLowerCase() === deptRaw.toLowerCase()) || deptRaw || "Other";
         return {
-          id: obj.id || `TASK-${idx + 1}`,
-          space: normalizeSpace(obj.space),
-          department: obj.department || "Other",
-          priority: normalizePriority(obj.priority),
-          status: normalizeStatus(obj.status),
-          title: obj.title || "(Untitled)",
-          notes: obj.notes || "",
-          updatedAt: obj.updatedat || obj.updated || "",
-          media: obj.media || "",
-          afterMedia: obj.aftermedia || obj.after || "",
-          completedAt: obj.completedat || obj.completed || ""
+          id: record.id || `HH-${idx + 1}`,
+          space: normalizeSpace(record.space),
+          department,
+          priority: normalizePriority(record.priority),
+          status: normalizeStatus(record.status),
+          title: record.title || "(Untitled task)",
+          notes: record.notes || "",
+          updatedAt: record.updatedat || record.updated || "",
+          media: record.media || "",
+          afterMedia: record.aftermedia || record.after || "",
+          completedAt: record.completedat || record.completed || "",
         };
       });
     }
 
-    function driveIdFromUrl(url) {
-      const m = String(url || "").match(/\/d\/([a-zA-Z0-9_-]+)|[?&]id=([a-zA-Z0-9_-]+)/);
-      return m ? (m[1] || m[2]) : null;
-    }
-
     function splitUrls(raw) {
-      return String(raw || "").split(/[\n,|;]+/).map(s => s.trim()).filter(Boolean);
+      return String(raw || "")
+        .split(/[\n,|;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
     }
 
-    function renderMediaBox(label, rawUrls) {
+    function extractDriveId(url) {
+      const match = String(url || "").match(/\/d\/([a-zA-Z0-9_-]+)|[?&]id=([a-zA-Z0-9_-]+)/);
+      return match ? (match[1] || match[2]) : null;
+    }
+
+    function extractYouTubeId(url) {
+      const match = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
+      return match ? match[1] : null;
+    }
+
+    function extractVimeoId(url) {
+      const match = String(url || "").match(/vimeo\.com\/(?:video\/)?(\d+)/);
+      return match ? match[1] : null;
+    }
+
+    function renderMediaCard(label, rawUrls) {
       const urls = splitUrls(rawUrls);
-      if (!urls.length) return `<div class="media-box"><h4>${label}</h4><div class="meta">None attached</div></div>`;
-      const items = urls.map(u => {
-        const yt = u.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
-        if (yt) {
-          return `<iframe src="https://www.youtube.com/embed/${yt[1]}" allowfullscreen></iframe><a class="media-link" href="${u}" target="_blank" rel="noopener">Open video</a>`;
+      if (!urls.length) {
+        return `
+          <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-center min-h-[112px]">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</div>
+            <div class="text-xs text-slate-500 mt-1">No media attached</div>
+          </div>
+        `;
+      }
+
+      const blocks = urls.map((url) => {
+        const ytId = extractYouTubeId(url);
+        if (ytId) {
+          return `
+            <div class="space-y-1.5">
+              <div class="aspect-video w-full overflow-hidden rounded-lg bg-slate-900 border border-slate-200">
+                <iframe src="https://www.youtube.com/embed/${escapeAttr(ytId)}" class="w-full h-full" allowfullscreen loading="lazy"></iframe>
+              </div>
+              <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Watch on YouTube
+              </a>
+            </div>
+          `;
         }
-        const driveId = driveIdFromUrl(u);
-        const imgSrc = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w800` : u;
-        return `<img src="${imgSrc}" alt="${label}" onerror="this.style.display='none'" /><a class="media-link" href="${u}" target="_blank" rel="noopener">Open in Drive / Link</a>`;
+
+        const vimeoId = extractVimeoId(url);
+        if (vimeoId) {
+          return `
+            <div class="space-y-1.5">
+              <div class="aspect-video w-full overflow-hidden rounded-lg bg-slate-900 border border-slate-200">
+                <iframe src="https://player.vimeo.com/video/${escapeAttr(vimeoId)}" class="w-full h-full" allowfullscreen loading="lazy"></iframe>
+              </div>
+              <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Watch on Vimeo
+              </a>
+            </div>
+          `;
+        }
+
+        const driveId = extractDriveId(url);
+        const previewSrc = driveId
+          ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1000`
+          : url;
+
+        return `
+          <div class="space-y-1.5">
+            <div class="overflow-hidden rounded-lg bg-slate-100 border border-slate-200">
+              <img src="${escapeAttr(previewSrc)}" alt="${escapeAttr(label)}" loading="lazy" class="w-full h-44 object-cover" onerror="this.closest('div').classList.add('hidden')" />
+            </div>
+            <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ${driveId ? "Open in Google Drive" : "Open media link"}
+            </a>
+          </div>
+        `;
       }).join("");
-      return `<div class="media-box"><h4>${label}</h4>${items}</div>`;
+
+      return `
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">${escapeHtml(label)}</div>
+          <div class="space-y-3">${blocks}</div>
+        </div>
+      `;
     }
 
-    function renderSpaceButtons() {
-      const aptGrid = document.getElementById("aptGrid");
-      const spaceGrid = document.getElementById("spaceGrid");
-      aptGrid.innerHTML = ["All", ...APTS].map(s =>
-        `<button class="space-btn ${state.space === s ? "active" : ""}" data-space="${s}">${s}</button>`
-      ).join("");
-      spaceGrid.innerHTML = BUILDING_SPACES.map(s =>
-        `<button class="space-btn ${state.space === s ? "active" : ""}" data-space="${s}">${s}</button>`
-      ).join("");
-      document.querySelectorAll("[data-space]").forEach(btn => {
-        btn.onclick = () => { state.space = btn.dataset.space; render(); };
-      });
-    }
-
-    function filteredTasks() {
-      return state.tasks.filter(t => {
-        if (state.dept !== "All" && t.department.toLowerCase() !== state.dept.toLowerCase()) return false;
-        if (state.status !== "All" && t.status !== state.status) return false;
-        if (state.space !== "All" && t.space !== state.space) return false;
-        if (state.q) {
-          const hay = `${t.id} ${t.space} ${t.department} ${t.title} ${t.notes}`.toLowerCase();
-          if (!hay.includes(state.q.toLowerCase())) return false;
+    function getFilteredTasks() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.tasks.filter((task) => {
+        if (state.selectedSpace !== "All" && task.space !== state.selectedSpace) return false;
+        if (state.selectedDept !== "All" && task.department.toLowerCase() !== state.selectedDept.toLowerCase()) return false;
+        if (state.selectedStatus !== "All" && task.status !== state.selectedStatus) return false;
+        if (q) {
+          const hay = `${task.id} ${task.space} ${task.department} ${task.priority} ${task.title} ${task.notes}`.toLowerCase();
+          if (!hay.includes(q)) return false;
         }
         return true;
       });
     }
 
-    function render() {
-      renderSpaceButtons();
-      const all = state.tasks;
-      const doneCount = all.filter(t => t.status === "Done").length;
-      const mediaCount = all.reduce((n, t) => n + splitUrls(t.media).length + splitUrls(t.afterMedia).length, 0);
-      document.getElementById("statOpen").textContent = all.length - doneCount;
-      document.getElementById("statDone").textContent = doneCount;
-      document.getElementById("statMedia").textContent = mediaCount;
-      document.getElementById("statTotal").textContent = all.length;
+    function renderSpaceButton(label, isActive, openCount) {
+      return `
+        <button type="button" data-space="${escapeAttr(label)}" class="relative px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition flex items-center justify-center gap-1.5 ${
+          isActive
+            ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300"
+        }">
+          <span class="truncate">${escapeHtml(label)}</span>
+          ${openCount > 0 ? `<span class="w-2 h-2 rounded-full bg-orange-500 shrink-0" title="${openCount} open"></span>` : ""}
+        </button>
+      `;
+    }
 
-      const list = filteredTasks();
-      const container = document.getElementById("tasksList");
-      if (!list.length) {
-        container.innerHTML = `<div class="panel">No tasks match the current filters.</div>`;
-        return;
-      }
-      container.innerHTML = list.map(t => {
-        const isDone = t.status === "Done";
-        const prioClass = `prio-${t.priority.toLowerCase()}`;
-        return `
-          <article class="task ${isDone ? "done" : ""}">
-            <div class="check" title="${isDone ? "Completed" : "Open"}">${isDone ? "✓" : ""}</div>
-            <div>
-              <div class="tags">
-                <span class="tag">${t.id}</span>
-                <span class="tag">${t.space}</span>
-                <span class="tag">${t.department}</span>
-                <span class="tag ${prioClass}">${t.priority}</span>
-                <span class="tag ${isDone ? "status-done" : "status-open"}">${isDone ? "COMPLETED" : "OPEN"}</span>
+    function renderApp() {
+      const app = document.getElementById("app");
+      const total = state.tasks.length;
+      const done = state.tasks.filter((t) => t.status === "Done").length;
+      const open = total - done;
+      const mediaLinks = state.tasks.reduce(
+        (sum, t) => sum + splitUrls(t.media).length + splitUrls(t.afterMedia).length,
+        0
+      );
+      const filtered = getFilteredTasks();
+
+      const openCountFor = (spaceName) =>
+        state.tasks.filter((t) => t.space === spaceName && t.status !== "Done").length;
+
+      app.innerHTML = `
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-20 no-print">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-10 h-10 rounded-xl bg-teal-900 text-white flex items-center justify-center shadow-xs">
+                <i data-lucide="building-2" class="w-5 h-5"></i>
               </div>
-              <h3 class="title">${t.title}</h3>
-              ${t.notes ? `<p class="notes">${t.notes}</p>` : ""}
-              <div class="meta">
-                ${t.updatedAt ? `<span>Updated: ${t.updatedAt}</span>` : ""}
-                ${isDone && t.completedAt ? `<span>Completed: ${t.completedAt}</span>` : ""}
-              </div>
-              <div class="media-grid">
-                ${renderMediaBox("Before / Issue Media", t.media)}
-                ${renderMediaBox("After / Result Media", t.afterMedia)}
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Hygge House Downtown</h1>
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> Read-Only Team Viewer
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(state.syncStatus)}</p>
               </div>
             </div>
-          </article>
-        `;
-      }).join("");
+
+            <div class="flex items-center gap-2.5">
+              <button id="refresh-sheet-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition ${state.isLoading ? "opacity-60 cursor-wait" : ""}">
+                <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isLoading ? "animate-spin" : ""}"></i>
+                <span>Refresh Sheet</span>
+              </button>
+              <button id="open-report-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-900 text-white hover:bg-teal-950 transition shadow-xs">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+                <span>Generate Report</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          ${state.hasError ? `
+            <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center gap-2.5 no-print">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span>${escapeHtml(state.syncStatus)}</span>
+            </div>
+          ` : ""}
+
+          <!-- KPI Cards -->
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+              <div class="text-xs font-medium text-slate-500">Open Items</div>
+              <div class="text-3xl font-bold text-orange-700 mt-1">${open}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+              <div class="text-xs font-medium text-slate-500">Done Items</div>
+              <div class="text-3xl font-bold text-emerald-700 mt-1">${done}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+              <div class="text-xs font-medium text-slate-500">Media Links</div>
+              <div class="text-3xl font-bold text-slate-900 mt-1">${mediaLinks}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+              <div class="text-xs font-medium text-slate-500">Total Tasks</div>
+              <div class="text-3xl font-bold text-slate-900 mt-1">${total}</div>
+            </div>
+          </section>
+
+          <!-- Filter Card -->
+          <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-5 no-print">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-dept="All" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
+                  state.selectedDept === "All"
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }">All Departments</button>
+                ${DEPARTMENTS.map((dept) => {
+                  const meta = DEPT_META[dept] || DEPT_META.Other;
+                  const count = state.tasks.filter((t) => t.department.toLowerCase() === dept.toLowerCase()).length;
+                  const active = state.selectedDept === dept;
+                  return `
+                    <button type="button" data-dept="${escapeAttr(dept)}" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }">
+                      <i data-lucide="${meta.icon}" class="w-4 h-4"></i>
+                      <span>${escapeHtml(dept)}</span>
+                      <span class="px-1.5 py-0.5 rounded-full text-xs ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"}">${count}</span>
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                  ${["All", "Open", "Done"].map((st) => `
+                    <button type="button" data-status="${st}" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      state.selectedStatus === st ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                    }">${st}</button>
+                  `).join("")}
+                </div>
+                <div class="relative flex-1 sm:w-60">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input id="search-input" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="Search tasks, notes..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-800/20 focus:border-teal-800" />
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-slate-100">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Apartments (SJ 1–SJ 12)</div>
+              <div class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-7 gap-2">
+                ${renderSpaceButton("All", state.selectedSpace === "All", 0)}
+                ${APARTMENTS.map((apt) => renderSpaceButton(apt, state.selectedSpace === apt, openCountFor(apt))).join("")}
+              </div>
+
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 pt-2">Building Spaces</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                ${BUILDING_SPACES.map((sp) => renderSpaceButton(sp, state.selectedSpace === sp, openCountFor(sp))).join("")}
+              </div>
+            </div>
+          </section>
+
+          <!-- Section Header -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">
+                ${state.selectedSpace === "All" ? "All Spaces" : escapeHtml(state.selectedSpace)}
+              </h2>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200/80 text-slate-700">${filtered.length}</span>
+            </div>
+          </div>
+
+          <!-- Tasks -->
+          ${
+            filtered.length === 0
+              ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                  No tasks match the current filters.
+                 </div>`
+              : `<section class="space-y-3.5">
+                  ${filtered.map((task) => {
+                    const isDone = task.status === "Done";
+                    const deptMeta = DEPT_META[task.department] || DEPT_META.Other;
+                    const prioStyle = PRIORITY_META[task.priority] || PRIORITY_META.Normal;
+                    return `
+                      <article class="rounded-2xl border p-5 transition shadow-2xs ${
+                        isDone ? "bg-slate-50/90 border-slate-200" : "bg-white border-slate-200"
+                      }">
+                        <div class="flex items-start gap-4">
+                          <div class="mt-0.5 w-8 h-8 rounded-full flex items-center justify-center shrink-0 border ${
+                            isDone
+                              ? "bg-emerald-100 border-emerald-300 text-emerald-700"
+                              : "bg-amber-50 border-amber-200 text-amber-700"
+                          }" aria-label="${isDone ? "Completed" : "Open"}">
+                            <i data-lucide="${isDone ? "check" : "clock"}" class="w-4 h-4 stroke-[2.5]"></i>
+                          </div>
+
+                          <div class="flex-1 min-w-0 space-y-2.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-900 text-white">${escapeHtml(task.space)}</span>
+                              <span class="px-2 py-0.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(task.id)}</span>
+                              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${deptMeta.pill}">
+                                <span class="w-1.5 h-1.5 rounded-full ${deptMeta.dot}"></span>
+                                ${escapeHtml(task.department)}
+                              </span>
+                              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${prioStyle}">${escapeHtml(task.priority)}</span>
+                              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                isDone ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+                              }">${isDone ? "COMPLETED" : "OPEN"}</span>
+                            </div>
+
+                            <div>
+                              <h3 class="text-base font-bold ${isDone ? "line-through text-slate-500" : "text-slate-900"}">${escapeHtml(task.title)}</h3>
+                              ${task.notes ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(task.notes)}</p>` : ""}
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                              ${task.updatedAt ? `<span>Updated ${escapeHtml(task.updatedAt)}</span>` : ""}
+                              ${isDone && task.completedAt ? `<span class="font-semibold text-emerald-700">Completed ${escapeHtml(task.completedAt)}</span>` : ""}
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                              ${renderMediaCard("Before / Issue", task.media)}
+                              ${renderMediaCard("After / Result", task.afterMedia)}
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    `;
+                  }).join("")}
+                </section>`
+          }
+        </main>
+      `;
+
+      lucide.createIcons();
+      bindEvents();
     }
 
-    async function loadSheet() {
-      const statusEl = document.getElementById("syncStatus");
-      try {
-        const url = `${GOOGLE_SHEET_CSV_URL}${GOOGLE_SHEET_CSV_URL.includes("?") ? "&" : "?"}_=${Date.now()}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const csv = await res.text();
-        state.tasks = parseCSV(csv);
-        statusEl.textContent = `SJ 1–SJ 12 + 7 Building Spaces · Synced ${new Date().toLocaleTimeString()}`;
-      } catch (err) {
-        statusEl.textContent = `Could not load Google Sheet CSV (${err.message})`;
-      }
-      render();
+    function bindEvents() {
+      document.getElementById("refresh-sheet-btn")?.addEventListener("click", () => loadSheet(true));
+      document.getElementById("open-report-btn")?.addEventListener("click", openReportModal);
+
+      document.querySelectorAll("[data-dept]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedDept = btn.dataset.dept;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll("[data-status]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedStatus = btn.dataset.status;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll("[data-space]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedSpace = btn.dataset.space;
+          renderApp();
+        });
+      });
+
+      const searchEl = document.getElementById("search-input");
+      searchEl?.addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        renderApp();
+        const nextInput = document.getElementById("search-input");
+        if (nextInput) {
+          nextInput.focus();
+          nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
+        }
+      });
     }
 
-    document.querySelectorAll("[data-dept]").forEach(b => b.onclick = () => {
-      document.querySelectorAll("[data-dept]").forEach(x => x.classList.remove("active"));
-      b.classList.add("active"); state.dept = b.dataset.dept; render();
-    });
-    document.querySelectorAll("[data-status]").forEach(b => b.onclick = () => {
-      document.querySelectorAll("[data-status]").forEach(x => x.classList.remove("active"));
-      b.classList.add("active"); state.status = b.dataset.status; render();
-    });
-    document.getElementById("searchInput").oninput = e => { state.q = e.target.value; render(); };
-    document.getElementById("refreshBtn").onclick = loadSheet;
-
-    const dlg = document.getElementById("reportDialog");
-    document.getElementById("reportBtn").onclick = () => {
-      const list = filteredTasks();
+    function openReportModal() {
+      const list = getFilteredTasks();
+      const doneCount = list.filter((t) => t.status === "Done").length;
+      const openCount = list.length - doneCount;
       const lines = [
         `HYGGE HOUSE DOWNTOWN — REPORT (${new Date().toLocaleDateString()})`,
-        `Filters: Space=${state.space} | Dept=${state.dept} | Status=${state.status}`,
-        `Total=${list.length} | Done=${list.filter(t => t.status === "Done").length} | Open=${list.filter(t => t.status !== "Done").length}`,
-        "----------------------------------------",
-        ...list.map(t => `[${t.status.toUpperCase()}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}` + (t.completedAt ? ` (Completed: ${t.completedAt})` : ""))
+        `Filters: Space=${state.selectedSpace} | Dept=${state.selectedDept} | Status=${state.selectedStatus}`,
+        `Total=${list.length} | Done=${doneCount} | Open=${openCount}`,
+        "------------------------------------------------------------",
+        ...list.map((t) => {
+          const doneSuffix = t.status === "Done" && t.completedAt ? ` (Completed: ${t.completedAt})` : "";
+          return `[${t.status === "Done" ? "COMPLETED" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${doneSuffix}`;
+        }),
       ];
-      document.getElementById("reportText").textContent = lines.join("\n");
-      dlg.showModal();
-    };
-    document.getElementById("closeReportBtn").onclick = () => dlg.close();
-    document.getElementById("copyReportBtn").onclick = () => navigator.clipboard.writeText(document.getElementById("reportText").textContent);
+      document.getElementById("report-text").textContent = lines.join("\n");
+      document.getElementById("report-copy-status").textContent = "";
+      const dialog = document.getElementById("report-dialog");
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      lucide.createIcons();
+    }
 
-    loadSheet();
+    async function loadSheet(isManualRefresh = false) {
+      state.isLoading = true;
+      state.hasError = false;
+      renderApp();
+
+      try {
+        const separator = GOOGLE_SHEET_CSV_URL.includes("?") ? "&" : "?";
+        const url = `${GOOGLE_SHEET_CSV_URL}${separator}_=${Date.now()}`;
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const csvText = await response.text();
+        state.tasks = parseCSV(csvText);
+        const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        state.syncStatus = `SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV${isManualRefresh ? ` · Refreshed ${stamp}` : ""}`;
+      } catch (err) {
+        state.hasError = true;
+        state.syncStatus = `Could not load Google Sheet CSV (${err.message})`;
+      } finally {
+        state.isLoading = false;
+        renderApp();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const dialog = document.getElementById("report-dialog");
+      document.getElementById("close-report-btn")?.addEventListener("click", () => dialog.close());
+      document.getElementById("print-report-btn")?.addEventListener("click", () => window.print());
+      document.getElementById("copy-report-btn")?.addEventListener("click", async () => {
+        const statusEl = document.getElementById("report-copy-status");
+        const text = document.getElementById("report-text").textContent || "";
+        try {
+          await navigator.clipboard.writeText(text);
+          statusEl.textContent = "Copied report text to clipboard.";
+        } catch {
+          statusEl.textContent = "Unable to copy automatically in this browser.";
+        }
+      });
+
+      loadSheet(false);
+    });
   </script>
 </body>
 </html>
