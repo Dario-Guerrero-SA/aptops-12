@@ -11,7 +11,7 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],\
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
           },
         },
       },
@@ -117,6 +117,15 @@
      */
     const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSiKsT_ECMkzYxFgsWbfIOSNhKTdc0fMyyHm8S-wUPE2iK9gjASP0c2SzT6H1e1Ms3xyZGXl1TcxseP/pub?gid=0&single=true&output=csv";
 
+    /**
+     * Team notes (optional). Leave both empty to hide the notes feature.
+     *  - NOTES_CSV_URL: "Publish to web" CSV link of the "Notes" tab (columns: timestamp, taskId, author, note)
+     *  - APPS_SCRIPT_URL: the web app URL from Apps Script (Deploy > Web app), used to save new notes
+     */
+    const NOTES_CSV_URL = "";
+    const APPS_SCRIPT_URL = "";
+    const NOTES_ENABLED = Boolean(NOTES_CSV_URL || APPS_SCRIPT_URL);
+
     const APARTMENTS = Array.from({ length: 12 }, (_, idx) => `SJ ${idx + 1}`);
     const BUILDING_SPACES = [
       "Ground Floor",
@@ -148,6 +157,14 @@
       selectedSpace: "All",
       selectedDept: "All",
       selectedStatus: "All",
+      selectedPriority: "All",
+      sortBy: "smart",
+      onlyNotes: false,
+      focusTask: "",
+      pendingFocus: false,
+      notes: [],
+      localNotes: [],
+      openNotes: new Set(),
       searchQuery: "",
       syncStatus: "SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV",
       isLoading: false,
@@ -192,7 +209,7 @@
       return ["done", "completed", "complete", "checked", "true", "yes"].includes(s) ? "Done" : "Open";
     }
 
-    function parseCSV(text) {
+    function csvToRecords(text) {
       const rows = [];
       let current = "";
       let row = [];
@@ -232,11 +249,17 @@
       if (!rows.length) return [];
 
       const headers = rows[0].map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
-      return rows.slice(1).map((cells, idx) => {
+      return rows.slice(1).map((cells) => {
         const record = {};
         headers.forEach((h, i) => {
           record[h] = cells[i] || "";
         });
+        return record;
+      });
+    }
+
+    function parseCSV(text) {
+      return csvToRecords(text).map((record, idx) => {
         const deptRaw = record.department || "Other";
         const department = DEPARTMENTS.find((d) => d.toLowerCase() === deptRaw.toLowerCase()) || deptRaw || "Other";
         return {
@@ -251,6 +274,7 @@
           media: record.media || "",
           afterMedia: record.aftermedia || record.after || "",
           completedAt: record.completedat || record.completed || "",
+          _idx: idx,
         };
       });
     }
@@ -518,19 +542,286 @@
       tile.replaceWith(wrap);
     }
 
+    // ---------- Dates ----------
+    // Sheet dates are assumed day-first (31/12/2026) as is usual in Portugal; ISO (2026-12-31) also works.
+    function parseDate(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return NaN;
+      const m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})(?:[ T,]+(\d{1,2}):(\d{2}))?/);
+      if (m) {
+        const y = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);
+        return new Date(y, Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0)).getTime();
+      }
+      let t = Date.parse(s);
+      if (Number.isNaN(t)) t = Date.parse(s.replace(" ", "T"));
+      return t;
+    }
+
+    function ageText(raw) {
+      const t = parseDate(raw);
+      if (Number.isNaN(t)) return "";
+      const days = Math.max(0, Math.floor((Date.now() - t) / 86400000));
+      if (days === 0) return "today";
+      if (days === 1) return "yesterday";
+      return `${days} days ago`;
+    }
+
+    function fmtNow() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    // ---------- Filters & sorting ----------
+    const PRIORITY_FILTERS = ["All", "Urgent", "Critical", "High", "Normal", "Low"];
+    const PRIO_RANK = { Critical: 0, High: 1, Normal: 2, Low: 3 };
+    const SORT_OPTIONS = [
+      ["smart", "Smart (open first, then priority)"],
+      ["newest", "Newest update first"],
+      ["oldest", "Oldest open first (stale)"],
+      ["priority", "Priority"],
+      ["space", "Space (SJ 1 → building)"],
+    ];
+
+    function spaceRank(space) {
+      const a = APARTMENTS.indexOf(space);
+      if (a >= 0) return a;
+      const b = BUILDING_SPACES.indexOf(space);
+      return b >= 0 ? 100 + b : 999;
+    }
+
+    function sortTasks(list) {
+      const time = (t) => {
+        const v = parseDate(t.updatedAt);
+        return Number.isNaN(v) ? 0 : v;
+      };
+      const oldKey = (t) => time(t) || Number.MAX_SAFE_INTEGER;
+      const statusRank = (t) => (t.status === "Open" ? 0 : 1);
+      const prio = (t) => PRIO_RANK[t.priority] ?? 2;
+      const byIdx = (a, b) => a._idx - b._idx;
+      const comparators = {
+        smart: (a, b) => statusRank(a) - statusRank(b) || prio(a) - prio(b) || time(b) - time(a) || byIdx(a, b),
+        newest: (a, b) => time(b) - time(a) || byIdx(a, b),
+        oldest: (a, b) => statusRank(a) - statusRank(b) || oldKey(a) - oldKey(b) || byIdx(a, b),
+        priority: (a, b) => prio(a) - prio(b) || time(b) - time(a) || byIdx(a, b),
+        space: (a, b) => spaceRank(a.space) - spaceRank(b.space) || byIdx(a, b),
+      };
+      return [...list].sort(comparators[state.sortBy] || comparators.smart);
+    }
+
+    function matchesPriority(task) {
+      const p = state.selectedPriority;
+      if (p === "All") return true;
+      if (p === "Urgent") return task.priority === "Critical" || task.priority === "High";
+      return task.priority === p;
+    }
+
+    function hasActiveFilters() {
+      return (
+        state.selectedSpace !== "All" || state.selectedDept !== "All" || state.selectedStatus !== "All" ||
+        state.selectedPriority !== "All" || state.onlyNotes || state.searchQuery.trim() !== ""
+      );
+    }
+
     function getFilteredTasks() {
       const q = state.searchQuery.trim().toLowerCase();
-      return state.tasks.filter((task) => {
+      const filtered = state.tasks.filter((task) => {
         if (state.selectedSpace !== "All" && task.space !== state.selectedSpace) return false;
         if (state.selectedDept !== "All" && task.department.toLowerCase() !== state.selectedDept.toLowerCase()) return false;
         if (state.selectedStatus !== "All" && task.status !== state.selectedStatus) return false;
+        if (!matchesPriority(task)) return false;
+        const notes = notesFor(task);
+        if (state.onlyNotes && !notes.length) return false;
         if (q) {
-          const hay = `${task.id} ${task.space} ${task.department} ${task.priority} ${task.title} ${task.notes}`.toLowerCase();
+          const noteText = notes.map((n) => n.note).join(" ");
+          const hay = `${task.id} ${task.space} ${task.department} ${task.priority} ${task.title} ${task.notes} ${noteText}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
+      return sortTasks(filtered);
     }
+
+    function setFilter(key, value) {
+      state[key] = value;
+      state.focusTask = "";
+      renderApp();
+    }
+
+    function resetFilters() {
+      Object.assign(state, {
+        selectedSpace: "All", selectedDept: "All", selectedStatus: "All",
+        selectedPriority: "All", onlyNotes: false, searchQuery: "", focusTask: "",
+      });
+      renderApp();
+    }
+
+    // ---------- Shareable links (state lives in the URL #hash) ----------
+    function readStateFromHash() {
+      const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+      state.selectedSpace = p.get("space") || "All";
+      state.selectedDept = DEPARTMENTS.includes(p.get("dept")) ? p.get("dept") : "All";
+      state.selectedStatus = ["Open", "Done"].includes(p.get("status")) ? p.get("status") : "All";
+      state.selectedPriority = PRIORITY_FILTERS.includes(p.get("prio")) ? p.get("prio") : "All";
+      state.sortBy = SORT_OPTIONS.some(([k]) => k === p.get("sort")) ? p.get("sort") : "smart";
+      state.onlyNotes = p.get("notes") === "1";
+      state.searchQuery = p.get("q") || "";
+      state.focusTask = p.get("task") || "";
+    }
+
+    function writeStateToHash() {
+      const p = new URLSearchParams();
+      if (state.focusTask) {
+        p.set("task", state.focusTask);
+      } else {
+        if (state.selectedSpace !== "All") p.set("space", state.selectedSpace);
+        if (state.selectedDept !== "All") p.set("dept", state.selectedDept);
+        if (state.selectedStatus !== "All") p.set("status", state.selectedStatus);
+        if (state.selectedPriority !== "All") p.set("prio", state.selectedPriority);
+        if (state.onlyNotes) p.set("notes", "1");
+        if (state.sortBy !== "smart") p.set("sort", state.sortBy);
+        if (state.searchQuery.trim()) p.set("q", state.searchQuery.trim());
+      }
+      const hash = p.toString();
+      try {
+        history.replaceState(null, "", location.pathname + location.search + (hash ? `#${hash}` : ""));
+      } catch { /* some preview contexts block history changes */ }
+    }
+
+    function taskLink(id) {
+      return `${location.href.split("#")[0]}#task=${encodeURIComponent(id)}`;
+    }
+
+    function focusTaskInView() {
+      if (!state.focusTask || !state.tasks.length) return;
+      const el = [...document.querySelectorAll("[data-task-id]")].find((a) => a.dataset.taskId === state.focusTask);
+      if (!el) {
+        toast("That task is no longer in the sheet");
+        state.focusTask = "";
+        writeStateToHash();
+        return;
+      }
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add("ring-2", "ring-teal-600");
+      setTimeout(() => el.classList.remove("ring-2", "ring-teal-600"), 3500);
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+    }
+
+    function toast(message) {
+      const el = document.createElement("div");
+      el.textContent = message;
+      el.className = "fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg no-print";
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+
+    // ---------- Team notes ----------
+    const normId = (v) => String(v || "").trim().toLowerCase();
+
+    function notesFor(task) {
+      const id = normId(task.id);
+      return [...state.notes, ...state.localNotes]
+        .filter((n) => normId(n.taskid) === id && n.note)
+        .sort((a, b) => (parseDate(a.timestamp) || 0) - (parseDate(b.timestamp) || 0));
+    }
+
+    function getSavedAuthor() {
+      try { return localStorage.getItem("hh-author") || ""; } catch { return ""; }
+    }
+    function saveAuthor(name) {
+      try { localStorage.setItem("hh-author", name); } catch { /* ignore */ }
+    }
+
+    function renderNotesBlock(task) {
+      if (!NOTES_ENABLED) return "";
+      const notes = notesFor(task);
+      const items = notes.length
+        ? notes.map((n) => `
+            <li class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span class="font-semibold text-slate-700">${escapeHtml(n.author || "Team")}</span>
+                <span>${escapeHtml(n.timestamp || "")}${n.pending ? " · sending…" : ""}</span>
+              </div>
+              <p class="text-sm text-slate-700 mt-0.5 whitespace-pre-wrap">${escapeHtml(n.note)}</p>
+            </li>`).join("")
+        : `<li class="text-xs text-slate-400">No notes yet.</li>`;
+
+      const form = APPS_SCRIPT_URL ? `
+        <form data-note-form="${escapeAttr(task.id)}" class="space-y-2 pt-1">
+          <input name="author" type="text" required maxlength="40" placeholder="Your name" value="${escapeAttr(getSavedAuthor())}"
+            class="w-full sm:w-60 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-800/20 focus:border-teal-800" />
+          <textarea name="note" required maxlength="600" rows="2" placeholder="Question, doubt or update…"
+            class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-800/20 focus:border-teal-800"></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400" data-note-status></span>
+            <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-900 text-white hover:bg-teal-950 transition disabled:opacity-50">Send note</button>
+          </div>
+        </form>` : "";
+
+      return `
+        <details data-notes-for="${escapeAttr(task.id)}" class="rounded-xl border border-slate-200 bg-white no-print" ${state.openNotes.has(task.id) ? "open" : ""}>
+          <summary class="cursor-pointer select-none px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <i data-lucide="message-square" class="w-4 h-4"></i>
+            <span>Team notes</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">${notes.length}</span>
+          </summary>
+          <div class="px-3.5 pb-3.5 space-y-2.5">
+            <ul class="space-y-2">${items}</ul>
+            ${form}
+          </div>
+        </details>
+      `;
+    }
+
+    async function submitNote(form) {
+      const taskId = form.dataset.noteForm;
+      const author = form.elements.author.value.trim();
+      const note = form.elements.note.value.trim();
+      if (!author || !note) return;
+      saveAuthor(author);
+
+      const btn = form.querySelector('button[type="submit"]');
+      const status = form.querySelector("[data-note-status]");
+      btn.disabled = true;
+      status.textContent = "Sending…";
+      try {
+        // text/plain + no-cors avoids a CORS preflight; Apps Script still receives the body.
+        await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "addNote", taskId, author, note }),
+        });
+        state.localNotes.push({ taskid: taskId, author, note, timestamp: fmtNow(), pending: true });
+        state.openNotes.add(taskId);
+        renderApp();
+        toast("Note sent");
+      } catch {
+        status.textContent = "Could not send. Check your connection and try again.";
+        btn.disabled = false;
+      }
+    }
+
 
     function renderSpaceButton(label, isActive, openCount) {
       return `
@@ -578,6 +869,10 @@
             </div>
 
             <div class="flex items-center gap-2.5">
+              <button id="copy-link-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">
+                <i data-lucide="link" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Copy link</span>
+              </button>
               <button id="refresh-sheet-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition ${state.isLoading ? "opacity-60 cursor-wait" : ""}">
                 <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isLoading ? "animate-spin" : ""}"></i>
                 <span>Refresh Sheet</span>
@@ -600,14 +895,14 @@
 
           <!-- KPI Cards -->
           <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+            <button type="button" data-kpi="Open" class="text-left bg-white rounded-2xl border p-5 shadow-2xs transition hover:border-slate-400 ${state.selectedStatus === "Open" ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200"}">
               <div class="text-xs font-medium text-slate-500">Open Items</div>
               <div class="text-3xl font-bold text-orange-700 mt-1">${open}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+            </button>
+            <button type="button" data-kpi="Done" class="text-left bg-white rounded-2xl border p-5 shadow-2xs transition hover:border-slate-400 ${state.selectedStatus === "Done" ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200"}">
               <div class="text-xs font-medium text-slate-500">Done Items</div>
               <div class="text-3xl font-bold text-emerald-700 mt-1">${done}</div>
-            </div>
+            </button>
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
               <div class="text-xs font-medium text-slate-500">Media Links</div>
               <div class="text-3xl font-bold text-slate-900 mt-1">${mediaLinks}</div>
@@ -660,6 +955,28 @@
               </div>
             </div>
 
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Priority</span>
+              ${PRIORITY_FILTERS.map((p) => {
+                const openN = state.tasks.filter((t) => t.status !== "Done" && (p === "All" ? true : p === "Urgent" ? (t.priority === "Critical" || t.priority === "High") : t.priority === p)).length;
+                const active = state.selectedPriority === p;
+                return `<button type="button" data-prio="${p}" title="Open items" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  active ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }">${p === "All" ? "All" : p} <span class="${active ? "text-white/70" : "text-slate-400"}">${openN}</span></button>`;
+              }).join("")}
+              ${NOTES_ENABLED ? `
+                <button type="button" data-toggle-notes class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  state.onlyNotes ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> With notes</button>` : ""}
+              <div class="ml-auto flex items-center gap-2">
+                ${hasActiveFilters() ? `<button type="button" data-reset-filters class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-700 border border-rose-200 bg-rose-50 hover:bg-rose-100 transition">Reset filters</button>` : ""}
+                <label for="sort-select" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sort</label>
+                <select id="sort-select" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20">
+                  ${SORT_OPTIONS.map(([key, text]) => `<option value="${key}" ${state.sortBy === key ? "selected" : ""}>${escapeHtml(text)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+
             <div class="space-y-2.5 pt-2 border-t border-slate-100">
               <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Apartments (SJ 1–SJ 12)</div>
               <div class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-7 gap-2">
@@ -696,7 +1013,7 @@
                     const deptMeta = DEPT_META[task.department] || DEPT_META.Other;
                     const prioStyle = PRIORITY_META[task.priority] || PRIORITY_META.Normal;
                     return `
-                      <article class="rounded-2xl border p-5 transition shadow-2xs ${
+                      <article data-task-id="${escapeAttr(task.id)}" class="scroll-mt-28 rounded-2xl border p-5 transition shadow-2xs ${
                         isDone ? "bg-slate-50/90 border-slate-200" : "bg-white border-slate-200"
                       }">
                         <div class="flex items-start gap-4">
@@ -720,6 +1037,9 @@
                               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                 isDone ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
                               }">${isDone ? "COMPLETED" : "OPEN"}</span>
+                              <button type="button" data-copy-task="${escapeAttr(task.id)}" title="Copy link to this task" class="no-print ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition">
+                                <i data-lucide="link" class="w-3.5 h-3.5"></i> Link
+                              </button>
                             </div>
 
                             <div>
@@ -728,7 +1048,7 @@
                             </div>
 
                             <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                              ${task.updatedAt ? `<span>Updated ${escapeHtml(task.updatedAt)}</span>` : ""}
+                              ${task.updatedAt ? `<span>Updated ${escapeHtml(task.updatedAt)}${ageText(task.updatedAt) ? ` · ${ageText(task.updatedAt)}` : ""}</span>` : ""}
                               ${isDone && task.completedAt ? `<span class="font-semibold text-emerald-700">Completed ${escapeHtml(task.completedAt)}</span>` : ""}
                             </div>
 
@@ -736,6 +1056,8 @@
                               ${renderMediaCard("Before / Issue", task.media, task.title)}
                               ${renderMediaCard("After / Result", task.afterMedia, task.title)}
                             </div>
+
+                            ${renderNotesBlock(task)}
                           </div>
                         </div>
                       </article>
@@ -748,6 +1070,7 @@
 
       lucide.createIcons();
       bindEvents();
+      writeStateToHash();
     }
 
     let lightboxZoomed = false;
@@ -869,22 +1192,58 @@
 
       document.querySelectorAll("[data-dept]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          state.selectedDept = btn.dataset.dept;
-          renderApp();
+          setFilter("selectedDept", btn.dataset.dept);
         });
       });
 
       document.querySelectorAll("[data-status]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          state.selectedStatus = btn.dataset.status;
-          renderApp();
+          setFilter("selectedStatus", btn.dataset.status);
         });
       });
 
       document.querySelectorAll("[data-space]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          state.selectedSpace = btn.dataset.space;
-          renderApp();
+          setFilter("selectedSpace", btn.dataset.space);
+        });
+      });
+
+      document.getElementById("copy-link-btn")?.addEventListener("click", async () => {
+        toast((await copyText(location.href)) ? "Link copied" : "Could not copy the link");
+      });
+
+      document.querySelectorAll("[data-copy-task]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          toast((await copyText(taskLink(btn.dataset.copyTask))) ? "Task link copied" : "Could not copy the link");
+        });
+      });
+
+      document.querySelectorAll("[data-prio]").forEach((btn) => {
+        btn.addEventListener("click", () => setFilter("selectedPriority", btn.dataset.prio));
+      });
+
+      document.querySelectorAll("[data-kpi]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setFilter("selectedStatus", state.selectedStatus === btn.dataset.kpi ? "All" : btn.dataset.kpi);
+        });
+      });
+
+      document.querySelector("[data-toggle-notes]")?.addEventListener("click", () => setFilter("onlyNotes", !state.onlyNotes));
+      document.querySelector("[data-reset-filters]")?.addEventListener("click", resetFilters);
+      document.getElementById("sort-select")?.addEventListener("change", (e) => setFilter("sortBy", e.target.value));
+
+      // Keep a task's notes panel open across re-renders. ("toggle" does not bubble, so bind per element.)
+      document.querySelectorAll("details[data-notes-for]").forEach((d) => {
+        d.addEventListener("toggle", () => {
+          if (d.open) state.openNotes.add(d.dataset.notesFor);
+          else state.openNotes.delete(d.dataset.notesFor);
+        });
+      });
+
+      document.querySelectorAll("[data-note-form]").forEach((form) => {
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitNote(form);
         });
       });
 
@@ -895,6 +1254,7 @@
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           state.searchQuery = value;
+          state.focusTask = "";
           renderApp();
           const nextInput = document.getElementById("search-input");
           if (nextInput) {
@@ -911,7 +1271,7 @@
       const openCount = list.length - doneCount;
       const lines = [
         `HYGGE HOUSE DOWNTOWN — REPORT (${new Date().toLocaleDateString()})`,
-        `Filters: Space=${state.selectedSpace} | Dept=${state.selectedDept} | Status=${state.selectedStatus}`,
+        `Filters: Space=${state.selectedSpace} | Dept=${state.selectedDept} | Status=${state.selectedStatus} | Priority=${state.selectedPriority}`,
         `Total=${list.length} | Done=${doneCount} | Open=${openCount}`,
         "------------------------------------------------------------",
         ...list.map((t) => {
@@ -938,6 +1298,21 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const csvText = await response.text();
         state.tasks = parseCSV(csvText);
+
+        // Team notes are optional and must never break the main load.
+        if (NOTES_CSV_URL) {
+          try {
+            const notesUrl = `${NOTES_CSV_URL}${NOTES_CSV_URL.includes("?") ? "&" : "?"}_=${Date.now()}`;
+            const notesResponse = await fetch(notesUrl, { cache: "no-store" });
+            if (notesResponse.ok) {
+              state.notes = csvToRecords(await notesResponse.text());
+              // Drop optimistic notes once the published sheet really contains them.
+              state.localNotes = state.localNotes.filter((l) => !state.notes.some(
+                (r) => normId(r.taskid) === normId(l.taskid) && r.author === l.author && r.note === l.note
+              ));
+            }
+          } catch { /* keep whatever notes we had */ }
+        }
         const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         state.syncStatus = `SJ 1–SJ 12 + 7 Building Spaces · Source: Google Sheet CSV${isManualRefresh ? ` · Refreshed ${stamp}` : ""}`;
       } catch (err) {
@@ -946,6 +1321,10 @@
       } finally {
         state.isLoading = false;
         renderApp();
+        if (state.pendingFocus && state.tasks.length) {
+          state.pendingFocus = false;
+          focusTaskInView();
+        }
       }
     }
 
@@ -971,6 +1350,14 @@
         } catch {
           statusEl.textContent = "Unable to copy automatically in this browser.";
         }
+      });
+
+      readStateFromHash();
+      state.pendingFocus = Boolean(state.focusTask);
+      window.addEventListener("hashchange", () => {
+        readStateFromHash();
+        renderApp();
+        if (state.focusTask && state.tasks.length) focusTaskInView();
       });
 
       loadSheet(false);
