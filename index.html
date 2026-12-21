@@ -82,6 +82,22 @@
     </div>
   </dialog>
 
+  <!-- Name prompt (asked once, kept on this device) -->
+  <dialog id="name-dialog" class="rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl w-[min(92vw,22rem)] backdrop:bg-slate-950/50">
+    <form method="dialog" class="p-5 space-y-3">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Who is updating this?</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Your name is saved on this device and shown next to your changes.</p>
+      </div>
+      <input id="name-input" type="text" required maxlength="40" autocomplete="given-name" placeholder="Your name"
+        class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-800/20 focus:border-teal-800" />
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="this.closest('dialog').close('cancel')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition">Cancel</button>
+        <button type="submit" value="ok" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-900 text-white hover:bg-teal-950 transition">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Inline Media Lightbox Modal -->
   <dialog id="lightbox-dialog" class="rounded-2xl border border-slate-200 bg-slate-950 text-white p-0 shadow-2xl w-full max-w-4xl backdrop:bg-slate-950/75">
     <div class="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
@@ -158,6 +174,8 @@
       selectedDept: "All",
       selectedStatus: "All",
       selectedPriority: "All",
+      taskFilter: "All", // All | created | missing
+      flags: {}, // optimistic "Task created" changes waiting for the published sheet to catch up
       sortBy: "smart",
       onlyNotes: false,
       focusTask: "",
@@ -258,6 +276,10 @@
       });
     }
 
+    function isYes(raw) {
+      return ["yes", "y", "true", "sim", "1", "x", "✓", "✔", "checked", "created"].includes(String(raw || "").trim().toLowerCase());
+    }
+
     function parseCSV(text) {
       return csvToRecords(text).map((record, idx) => {
         const deptRaw = record.department || "Other";
@@ -274,6 +296,10 @@
           media: record.media || "",
           afterMedia: record.aftermedia || record.after || "",
           completedAt: record.completedat || record.completed || "",
+          // Optional columns, created automatically by the Apps Script the first time someone flips the switch.
+          taskCreated: isYes(record.taskcreated),
+          taskCreatedBy: record.taskcreatedby || "",
+          taskCreatedAt: record.taskcreatedat || "",
           _idx: idx,
         };
       });
@@ -569,7 +595,7 @@
     function fmtNow() {
       const d = new Date();
       const p = (n) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
 
     // ---------- Filters & sorting ----------
@@ -619,8 +645,15 @@
     function hasActiveFilters() {
       return (
         state.selectedSpace !== "All" || state.selectedDept !== "All" || state.selectedStatus !== "All" ||
-        state.selectedPriority !== "All" || state.onlyNotes || state.searchQuery.trim() !== ""
+        state.selectedPriority !== "All" || state.taskFilter !== "All" || state.onlyNotes || state.searchQuery.trim() !== ""
       );
+    }
+
+    // "created": the team says a task exists for this issue. "missing": still open and nobody has created one.
+    function matchesTaskFilter(task) {
+      if (state.taskFilter === "All") return true;
+      const on = flagFor(task).on;
+      return state.taskFilter === "created" ? on : task.status !== "Done" && !on;
     }
 
     function getFilteredTasks() {
@@ -630,6 +663,7 @@
         if (state.selectedDept !== "All" && task.department.toLowerCase() !== state.selectedDept.toLowerCase()) return false;
         if (state.selectedStatus !== "All" && task.status !== state.selectedStatus) return false;
         if (!matchesPriority(task)) return false;
+        if (!matchesTaskFilter(task)) return false;
         const notes = notesFor(task);
         if (state.onlyNotes && !notes.length) return false;
         if (q) {
@@ -651,7 +685,7 @@
     function resetFilters() {
       Object.assign(state, {
         selectedSpace: "All", selectedDept: "All", selectedStatus: "All",
-        selectedPriority: "All", onlyNotes: false, searchQuery: "", focusTask: "",
+        selectedPriority: "All", taskFilter: "All", onlyNotes: false, searchQuery: "", focusTask: "",
       });
       renderApp();
     }
@@ -664,6 +698,7 @@
       state.selectedStatus = ["Open", "Done"].includes(p.get("status")) ? p.get("status") : "All";
       state.selectedPriority = PRIORITY_FILTERS.includes(p.get("prio")) ? p.get("prio") : "All";
       state.sortBy = SORT_OPTIONS.some(([k]) => k === p.get("sort")) ? p.get("sort") : "smart";
+      state.taskFilter = ["created", "missing"].includes(p.get("tc")) ? p.get("tc") : "All";
       state.onlyNotes = p.get("notes") === "1";
       state.searchQuery = p.get("q") || "";
       state.focusTask = p.get("task") || "";
@@ -678,6 +713,7 @@
         if (state.selectedDept !== "All") p.set("dept", state.selectedDept);
         if (state.selectedStatus !== "All") p.set("status", state.selectedStatus);
         if (state.selectedPriority !== "All") p.set("prio", state.selectedPriority);
+        if (state.taskFilter !== "All") p.set("tc", state.taskFilter);
         if (state.onlyNotes) p.set("notes", "1");
         if (state.sortBy !== "smart") p.set("sort", state.sortBy);
         if (state.searchQuery.trim()) p.set("q", state.searchQuery.trim());
@@ -762,7 +798,7 @@
                 <span class="font-semibold text-slate-700">${escapeHtml(n.author || "Team")}</span>
                 <span>${escapeHtml(n.timestamp || "")}${n.pending ? " · sending…" : ""}</span>
               </div>
-              <p class="text-sm text-slate-700 mt-0.5 whitespace-pre-wrap">${escapeHtml(n.note)}</p>
+              <p class="text-sm text-slate-700 mt-0.5 whitespace-pre-wrap break-words">${linkify(n.note)}</p>
             </li>`).join("")
         : `<li class="text-xs text-slate-400">No notes yet.</li>`;
 
@@ -823,6 +859,164 @@
     }
 
 
+    // ---------- Links inside notes (the sheet keeps supplier/product links there) ----------
+    function shortUrl(url) {
+      try {
+        const u = new URL(url);
+        const path = u.pathname === "/" ? "" : u.pathname + u.search;
+        const s = u.hostname.replace(/^www\./, "") + path;
+        return s.length > 46 ? s.slice(0, 45) + "…" : s;
+      } catch {
+        return url;
+      }
+    }
+
+    // Escapes the text and turns http(s) links into clickable ones. A closing ")" or "." right after a link is not part of it.
+    function linkify(raw) {
+      const text = String(raw ?? "");
+      const re = /https?:\/\/[^\s<>"']+/g;
+      let out = "";
+      let last = 0;
+      let m;
+      while ((m = re.exec(text))) {
+        let url = m[0];
+        let tail = "";
+        const trailing = url.match(/[)\].,;:!?]+$/);
+        if (trailing) {
+          tail = trailing[0];
+          url = url.slice(0, -tail.length);
+        }
+        out += escapeHtml(text.slice(last, m.index));
+        out += `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="font-medium text-teal-800 underline decoration-teal-300 underline-offset-2 hover:text-teal-950 break-all">${escapeHtml(shortUrl(url))}</a>`;
+        out += escapeHtml(tail);
+        last = m.index + m[0].length;
+      }
+      return out + escapeHtml(text.slice(last));
+    }
+
+    // ---------- "Task created" switch ----------
+    // Lets the team say "a task already exists for this issue". The Apps Script writes it into the sheet
+    // (columns taskCreated / taskCreatedBy / taskCreatedAt); until the published CSV catches up we show our own change.
+    const FLAG_TTL_MS = 30 * 60 * 1000;
+
+    function fmtToday() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    function flagFor(task) {
+      const o = state.flags[normId(task.id)];
+      if (o) return { on: o.on, by: o.by, at: o.at, pending: true };
+      return { on: task.taskCreated, by: task.taskCreatedBy, at: task.taskCreatedAt, pending: false };
+    }
+
+    function flagsVisible() {
+      return Boolean(APPS_SCRIPT_URL) || state.tasks.some((t) => t.taskCreated);
+    }
+
+    function pruneFlags() {
+      Object.keys(state.flags).forEach((key) => {
+        const o = state.flags[key];
+        const task = state.tasks.find((t) => normId(t.id) === key);
+        if (!task || task.taskCreated === o.on || Date.now() - o.ts > FLAG_TTL_MS) delete state.flags[key];
+      });
+    }
+
+    function renderFlagRow(task) {
+      const flag = flagFor(task);
+      const isDone = task.status === "Done";
+      const meta = [
+        flag.on && flag.by ? `by ${escapeHtml(flag.by)}` : "",
+        flag.on && flag.at ? escapeHtml(flag.at) : "",
+        flag.pending ? "saving…" : "",
+      ].filter(Boolean).join(" · ");
+
+      // Read-only: no script configured, or the task is already completed.
+      if (!APPS_SCRIPT_URL || isDone) {
+        if (!flag.on) return "";
+        return `<div class="flex items-center gap-2 text-xs text-teal-900"><i data-lucide="clipboard-check" class="w-4 h-4"></i><span class="font-semibold">Task created</span><span class="text-slate-500">${meta}</span></div>`;
+      }
+
+      const saved = getSavedAuthor();
+      return `
+        <div class="no-print flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border px-3.5 py-2.5 ${flag.on ? "border-teal-200 bg-teal-50/60" : "border-slate-200 bg-slate-50/60"}">
+          <button type="button" role="switch" aria-checked="${flag.on}" data-flag-toggle="${escapeAttr(task.id)}"
+            class="inline-flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
+            <span class="relative inline-block w-10 h-6 rounded-full transition-colors ${flag.on ? "bg-teal-700" : "bg-slate-300"} ${flag.pending ? "opacity-60" : ""}">
+              <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${flag.on ? "translate-x-4" : ""}"></span>
+            </span>
+            <span class="text-sm font-semibold ${flag.on ? "text-teal-900" : "text-slate-700"}">Task created</span>
+          </button>
+          <span class="text-xs ${flag.on ? "text-teal-900/80" : "text-slate-500"}">${meta || "Switch on once a task exists for this issue"}</span>
+          ${saved ? `<button type="button" data-change-name class="ml-auto text-[11px] text-slate-400 hover:text-slate-700 underline underline-offset-2">as ${escapeHtml(saved)} · change</button>` : ""}
+        </div>`;
+    }
+
+    // Asks for the person's name once (kept on this device). force = let them change it.
+    function askAuthor(force = false) {
+      const saved = getSavedAuthor();
+      if (saved && !force) return Promise.resolve(saved);
+      const dlg = document.getElementById("name-dialog");
+      if (!dlg || typeof dlg.showModal !== "function") {
+        const typed = (window.prompt("Your name?", saved) || "").trim();
+        if (typed) saveAuthor(typed);
+        return Promise.resolve(typed);
+      }
+      return new Promise((resolve) => {
+        const input = document.getElementById("name-input");
+        input.value = saved;
+        dlg.returnValue = "";
+        dlg.addEventListener("close", () => {
+          const typed = dlg.returnValue === "ok" ? input.value.trim() : "";
+          if (typed) saveAuthor(typed);
+          resolve(typed);
+        }, { once: true });
+        dlg.showModal();
+        input.focus();
+        input.select();
+      });
+    }
+
+    // Sends an action to the Apps Script and, when the browser lets us, reads its answer.
+    // Only for idempotent actions: if reading the answer is blocked we send it once more without reading it.
+    async function callScript(payload) {
+      const init = { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) };
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, init);
+        return await res.json();
+      } catch {
+        try {
+          await fetch(APPS_SCRIPT_URL, { ...init, mode: "no-cors" });
+          return { ok: true, unconfirmed: true };
+        } catch {
+          return { ok: false, error: "Could not reach the sheet. Check your connection." };
+        }
+      }
+    }
+
+    async function toggleTaskCreated(taskId) {
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (!task || !APPS_SCRIPT_URL) return;
+      const next = !flagFor(task).on;
+      const author = await askAuthor();
+      if (!author) return;
+
+      const key = normId(taskId);
+      const previous = state.flags[key];
+      state.flags[key] = { on: next, by: next ? author : "", at: next ? fmtToday() : "", ts: Date.now() };
+      renderApp();
+
+      const result = await callScript({ action: "setTaskCreated", taskId, value: next, author });
+      if (!result.ok) {
+        if (previous) state.flags[key] = previous; else delete state.flags[key];
+        renderApp();
+        toast(result.error || "Could not update the sheet");
+        return;
+      }
+      toast(next ? "Marked: task created" : "Mark removed");
+    }
+
     function renderSpaceButton(label, isActive, openCount) {
       return `
         <button type="button" data-space="${escapeAttr(label)}" class="relative px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition flex items-center justify-center gap-1.5 ${
@@ -861,7 +1055,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Hygge House Downtown</h1>
                   <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> Read-Only Team Viewer
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> ${APPS_SCRIPT_URL ? "Team Viewer" : "Read-Only Team Viewer"}
                   </span>
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(state.syncStatus)}</p>
@@ -964,6 +1158,16 @@
                   active ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }">${p === "All" ? "All" : p} <span class="${active ? "text-white/70" : "text-slate-400"}">${openN}</span></button>`;
               }).join("")}
+              ${flagsVisible() ? (() => {
+                const openTasks = state.tasks.filter((t) => t.status !== "Done");
+                const counts = { created: openTasks.filter((t) => flagFor(t).on).length, missing: openTasks.filter((t) => !flagFor(t).on).length };
+                return [["created", "Task created", "clipboard-check"], ["missing", "No task yet", "circle-dashed"]].map(([key, text, icon]) => {
+                  const active = state.taskFilter === key;
+                  return `<button type="button" data-taskfilter="${key}" title="Open items" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    active ? "bg-teal-900 text-white border-teal-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  }"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i> ${text} <span class="${active ? "text-white/70" : "text-slate-400"}">${counts[key]}</span></button>`;
+                }).join("");
+              })() : ""}
               ${NOTES_ENABLED ? `
                 <button type="button" data-toggle-notes class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                   state.onlyNotes ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -1044,13 +1248,15 @@
 
                             <div>
                               <h3 class="text-base font-bold ${isDone ? "line-through text-slate-500" : "text-slate-900"}">${escapeHtml(task.title)}</h3>
-                              ${task.notes ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(task.notes)}</p>` : ""}
+                              ${task.notes ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-wrap break-words">${linkify(task.notes)}</p>` : ""}
                             </div>
 
                             <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500">
                               ${task.updatedAt ? `<span>Updated ${escapeHtml(task.updatedAt)}${ageText(task.updatedAt) ? ` · ${ageText(task.updatedAt)}` : ""}</span>` : ""}
                               ${isDone && task.completedAt ? `<span class="font-semibold text-emerald-700">Completed ${escapeHtml(task.completedAt)}</span>` : ""}
                             </div>
+
+                            ${renderFlagRow(task)}
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                               ${renderMediaCard("Before / Issue", task.media, task.title)}
@@ -1228,6 +1434,19 @@
         });
       });
 
+      document.querySelectorAll("[data-taskfilter]").forEach((btn) => {
+        btn.addEventListener("click", () => setFilter("taskFilter", state.taskFilter === btn.dataset.taskfilter ? "All" : btn.dataset.taskfilter));
+      });
+      document.querySelectorAll("[data-flag-toggle]").forEach((btn) => {
+        btn.addEventListener("click", () => toggleTaskCreated(btn.dataset.flagToggle));
+      });
+      document.querySelectorAll("[data-change-name]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const name = await askAuthor(true);
+          if (name) renderApp();
+        });
+      });
+
       document.querySelector("[data-toggle-notes]")?.addEventListener("click", () => setFilter("onlyNotes", !state.onlyNotes));
       document.querySelector("[data-reset-filters]")?.addEventListener("click", resetFilters);
       document.getElementById("sort-select")?.addEventListener("change", (e) => setFilter("sortBy", e.target.value));
@@ -1271,12 +1490,13 @@
       const openCount = list.length - doneCount;
       const lines = [
         `HYGGE HOUSE DOWNTOWN — REPORT (${new Date().toLocaleDateString()})`,
-        `Filters: Space=${state.selectedSpace} | Dept=${state.selectedDept} | Status=${state.selectedStatus} | Priority=${state.selectedPriority}`,
+        `Filters: Space=${state.selectedSpace} | Dept=${state.selectedDept} | Status=${state.selectedStatus} | Priority=${state.selectedPriority} | Task=${state.taskFilter === "All" ? "All" : state.taskFilter === "created" ? "Task created" : "No task yet"}`,
         `Total=${list.length} | Done=${doneCount} | Open=${openCount}`,
         "------------------------------------------------------------",
         ...list.map((t) => {
           const doneSuffix = t.status === "Done" && t.completedAt ? ` (Completed: ${t.completedAt})` : "";
-          return `[${t.status === "Done" ? "COMPLETED" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${doneSuffix}`;
+          const taskMark = flagFor(t).on ? " | TASK CREATED" : "";
+          return `[${t.status === "Done" ? "COMPLETED" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${taskMark}${doneSuffix}`;
         }),
       ];
       document.getElementById("report-text").textContent = lines.join("\n");
@@ -1298,6 +1518,7 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const csvText = await response.text();
         state.tasks = parseCSV(csvText);
+        pruneFlags();
 
         // Team notes are optional and must never break the main load.
         if (NOTES_CSV_URL) {
@@ -1364,4 +1585,4 @@
     });
   </script>
 </body>
-</html>
+</html
