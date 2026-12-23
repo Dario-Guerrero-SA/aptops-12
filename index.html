@@ -98,6 +98,22 @@
     </form>
   </dialog>
 
+  <!-- Scheduled-date prompt (asked right after "Task created" is switched on, and when changing the date) -->
+  <dialog id="date-dialog" class="rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl w-[min(92vw,22rem)] backdrop:bg-slate-950/50">
+    <form method="dialog" class="p-5 space-y-3">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">When is the task scheduled for?</h2>
+        <p id="date-dialog-task" class="text-xs text-slate-500 mt-0.5 break-words"></p>
+      </div>
+      <input id="date-input" type="date" required aria-label="Scheduled date"
+        class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-800/20 focus:border-teal-800" />
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" id="date-skip" onclick="this.closest('dialog').close('skip')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 transition">No date yet</button>
+        <button type="submit" value="ok" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-900 text-white hover:bg-teal-950 transition">Save date</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Inline Media Lightbox Modal -->
   <dialog id="lightbox-dialog" class="rounded-2xl border border-slate-200 bg-slate-950 text-white p-0 shadow-2xl w-full max-w-4xl backdrop:bg-slate-950/75">
     <div class="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
@@ -300,6 +316,7 @@
           taskCreated: isYes(record.taskcreated),
           taskCreatedBy: record.taskcreatedby || "",
           taskCreatedAt: record.taskcreatedat || "",
+          taskScheduledFor: record.taskscheduledfor || "",
           _idx: idx,
         };
       });
@@ -905,10 +922,33 @@
       return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
     }
 
+    // The scheduled day: the sheet shows dd/mm/yyyy, <input type="date"> wants yyyy-mm-dd.
+    function toIsoDay(raw) {
+      const s = String(raw || "").trim();
+      let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+      m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+      if (m) return `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+      return "";
+    }
+
+    function isoToDisplay(iso) {
+      const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+    }
+
+    function isPastDay(raw) {
+      const iso = toIsoDay(raw);
+      if (!iso) return false;
+      const [y, mo, d] = iso.split("-").map(Number);
+      const now = new Date();
+      return new Date(y, mo - 1, d).getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    }
+
     function flagFor(task) {
       const o = state.flags[normId(task.id)];
-      if (o) return { on: o.on, by: o.by, at: o.at, pending: true };
-      return { on: task.taskCreated, by: task.taskCreatedBy, at: task.taskCreatedAt, pending: false };
+      if (o) return { on: o.on, by: o.by, at: o.at, sched: o.sched || "", pending: true };
+      return { on: task.taskCreated, by: task.taskCreatedBy, at: task.taskCreatedAt, sched: task.taskScheduledFor || "", pending: false };
     }
 
     function flagsVisible() {
@@ -919,23 +959,29 @@
       Object.keys(state.flags).forEach((key) => {
         const o = state.flags[key];
         const task = state.tasks.find((t) => normId(t.id) === key);
-        if (!task || task.taskCreated === o.on || Date.now() - o.ts > FLAG_TTL_MS) delete state.flags[key];
+        const caughtUp = task && task.taskCreated === o.on && toIsoDay(task.taskScheduledFor) === toIsoDay(o.sched);
+        if (!task || caughtUp || Date.now() - o.ts > FLAG_TTL_MS) delete state.flags[key];
       });
     }
 
     function renderFlagRow(task) {
       const flag = flagFor(task);
       const isDone = task.status === "Done";
+      const editable = Boolean(APPS_SCRIPT_URL) && !isDone;
+      const late = flag.on && flag.sched && !isDone && isPastDay(flag.sched);
       const meta = [
         flag.on && flag.by ? `by ${escapeHtml(flag.by)}` : "",
         flag.on && flag.at ? escapeHtml(flag.at) : "",
         flag.pending ? "saving…" : "",
       ].filter(Boolean).join(" · ");
+      const schedBadge = flag.on && flag.sched
+        ? `<span data-scheduled class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${late ? "border-orange-300 bg-orange-50 text-orange-800" : "border-teal-200 bg-white text-teal-900"}"><i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>Scheduled ${escapeHtml(flag.sched)}${late ? " · date passed" : ""}</span>`
+        : "";
 
       // Read-only: no script configured, or the task is already completed.
-      if (!APPS_SCRIPT_URL || isDone) {
+      if (!editable) {
         if (!flag.on) return "";
-        return `<div class="flex items-center gap-2 text-xs text-teal-900"><i data-lucide="clipboard-check" class="w-4 h-4"></i><span class="font-semibold">Task created</span><span class="text-slate-500">${meta}</span></div>`;
+        return `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-teal-900"><i data-lucide="clipboard-check" class="w-4 h-4"></i><span class="font-semibold">Task created</span><span class="text-slate-500">${meta}</span>${schedBadge}</div>`;
       }
 
       const saved = getSavedAuthor();
@@ -949,6 +995,8 @@
             <span class="text-sm font-semibold ${flag.on ? "text-teal-900" : "text-slate-700"}">Task created</span>
           </button>
           <span class="text-xs ${flag.on ? "text-teal-900/80" : "text-slate-500"}">${meta || "Switch on once a task exists for this issue"}</span>
+          ${schedBadge}
+          ${flag.on ? `<button type="button" data-flag-date="${escapeAttr(task.id)}" class="text-xs font-medium text-teal-800 underline underline-offset-2 hover:text-teal-950">${flag.sched ? "change date" : "add date"}</button>` : ""}
           ${saved ? `<button type="button" data-change-name class="ml-auto text-[11px] text-slate-400 hover:text-slate-700 underline underline-offset-2">as ${escapeHtml(saved)} · change</button>` : ""}
         </div>`;
     }
@@ -995,23 +1043,85 @@
       }
     }
 
+    // Asks which day the task is scheduled for. Resolves to "YYYY-MM-DD" (save it), "" (remove the date; only
+    // offered when a date exists) or null (leave things as they are).
+    function askSchedule(task, currentIso) {
+      const dlg = document.getElementById("date-dialog");
+      if (!dlg || typeof dlg.showModal !== "function") {
+        const typed = (window.prompt("Scheduled for (DD/MM/YYYY)? Leave empty for no date yet.", isoToDisplay(currentIso)) || "").trim();
+        return Promise.resolve(typed ? toIsoDay(typed) || null : null);
+      }
+      return new Promise((resolve) => {
+        const input = document.getElementById("date-input");
+        document.getElementById("date-dialog-task").textContent = `${task.id} · ${task.title}`;
+        document.getElementById("date-skip").textContent = currentIso ? "Remove date" : "No date yet";
+        input.value = currentIso || "";
+        dlg.returnValue = "";
+        dlg.addEventListener("close", () => {
+          if (dlg.returnValue === "ok" && input.value) resolve(input.value);
+          else if (dlg.returnValue === "skip" && currentIso) resolve("");
+          else resolve(null);
+        }, { once: true });
+        dlg.showModal();
+        input.focus();
+      });
+    }
+
+    // Saves (or clears, with iso = "") the scheduled day. Shows the change at once and undoes it if the sheet refuses.
+    async function saveSchedule(task, iso, author, failPrefix = "") {
+      const key = normId(task.id);
+      const before = state.flags[key];
+      const cur = flagFor(task);
+      state.flags[key] = { on: true, by: cur.by, at: cur.at, sched: isoToDisplay(iso), ts: Date.now() };
+      renderApp();
+      const result = await callScript({ action: "setTaskScheduled", taskId: task.id, date: iso, author });
+      if (!result.ok) {
+        if (before) state.flags[key] = before; else delete state.flags[key];
+        renderApp();
+        toast(failPrefix + (result.error || "Could not save the date"));
+        return false;
+      }
+      return true;
+    }
+
+    async function changeScheduledDate(taskId) {
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (!task || !APPS_SCRIPT_URL) return;
+      const author = await askAuthor();
+      if (!author) return;
+      const picked = await askSchedule(task, toIsoDay(flagFor(task).sched));
+      if (picked === null) return;
+      if (await saveSchedule(task, picked, author)) toast(picked ? `Scheduled for ${isoToDisplay(picked)}` : "Date removed");
+    }
+
     async function toggleTaskCreated(taskId) {
       const task = state.tasks.find((t) => t.id === taskId);
       if (!task || !APPS_SCRIPT_URL) return;
-      const next = !flagFor(task).on;
+      const before = flagFor(task);
+      const next = !before.on;
       const author = await askAuthor();
       if (!author) return;
 
       const key = normId(taskId);
       const previous = state.flags[key];
-      state.flags[key] = { on: next, by: next ? author : "", at: next ? fmtToday() : "", ts: Date.now() };
+      state.flags[key] = { on: next, by: next ? author : "", at: next ? fmtToday() : "", sched: next ? before.sched : "", ts: Date.now() };
       renderApp();
 
-      const result = await callScript({ action: "setTaskCreated", taskId, value: next, author });
+      // The request is already on its way while the date question is shown.
+      const pending = callScript({ action: "setTaskCreated", taskId, value: next, author });
+      const picked = next ? await askSchedule(task, "") : null;
+      const result = await pending;
       if (!result.ok) {
         if (previous) state.flags[key] = previous; else delete state.flags[key];
         renderApp();
         toast(result.error || "Could not update the sheet");
+        return;
+      }
+      if (picked) {
+        // saveSchedule shows its own error; never replace it with the success message below.
+        if (await saveSchedule(task, picked, author, "Marked as created, but the date was not saved: ")) {
+          toast(`Marked: task created · scheduled ${isoToDisplay(picked)}`);
+        }
         return;
       }
       toast(next ? "Marked: task created" : "Mark removed");
@@ -1440,6 +1550,9 @@
       document.querySelectorAll("[data-flag-toggle]").forEach((btn) => {
         btn.addEventListener("click", () => toggleTaskCreated(btn.dataset.flagToggle));
       });
+      document.querySelectorAll("[data-flag-date]").forEach((btn) => {
+        btn.addEventListener("click", () => changeScheduledDate(btn.dataset.flagDate));
+      });
       document.querySelectorAll("[data-change-name]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const name = await askAuthor(true);
@@ -1495,7 +1608,8 @@
         "------------------------------------------------------------",
         ...list.map((t) => {
           const doneSuffix = t.status === "Done" && t.completedAt ? ` (Completed: ${t.completedAt})` : "";
-          const taskMark = flagFor(t).on ? " | TASK CREATED" : "";
+          const fl = flagFor(t);
+          const taskMark = fl.on ? ` | TASK CREATED${fl.sched ? ` (scheduled ${fl.sched})` : ""}` : "";
           return `[${t.status === "Done" ? "COMPLETED" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${taskMark}${doneSuffix}`;
         }),
       ];
@@ -1585,4 +1699,4 @@
     });
   </script>
 </body>
-</html
+</html>
