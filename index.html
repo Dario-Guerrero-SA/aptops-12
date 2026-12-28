@@ -168,12 +168,13 @@
       "Lift",
       "Storage",
     ];
-    const DEPARTMENTS = ["Maintenance", "Cleaning", "Purchases", "Other"];
+    const DEPARTMENTS = ["Maintenance", "Cleaning", "Purchases", "Operations", "Other"];
 
     const DEPT_META = {
       Maintenance: { icon: "wrench", pill: "bg-amber-50 text-amber-900 border-amber-200", dot: "bg-amber-500" },
       Cleaning: { icon: "sparkles", pill: "bg-sky-50 text-sky-900 border-sky-200", dot: "bg-sky-500" },
       Purchases: { icon: "shopping-bag", pill: "bg-violet-50 text-violet-900 border-violet-200", dot: "bg-violet-500" },
+      Operations: { icon: "clipboard-list", pill: "bg-emerald-50 text-emerald-900 border-emerald-200", dot: "bg-emerald-500" },
       Other: { icon: "layers", pill: "bg-slate-100 text-slate-800 border-slate-200", dot: "bg-slate-500" },
     };
 
@@ -298,8 +299,10 @@
 
     function parseCSV(text) {
       return csvToRecords(text).map((record, idx) => {
+        const rawStatus = String(record.status || "").trim().toLowerCase();
         const deptRaw = record.department || "Other";
-        const department = DEPARTMENTS.find((d) => d.toLowerCase() === deptRaw.toLowerCase()) || deptRaw || "Other";
+        const department = DEPARTMENTS.find((d) => d.toLowerCase() === deptRaw.toLowerCase())
+          || (/^(ops|operation|operaç|operac)/i.test(deptRaw.trim()) ? "Operations" : deptRaw || "Other");
         return {
           id: record.id || `HH-${idx + 1}`,
           space: normalizeSpace(record.space),
@@ -317,9 +320,13 @@
           taskCreatedBy: record.taskcreatedby || "",
           taskCreatedAt: record.taskcreatedat || "",
           taskScheduledFor: record.taskscheduledfor || "",
+          // A colleague's report waits for approval ("Pending"); refused ones ("Rejected") are not shown at all.
+          pending: rawStatus === "pending",
+          rejected: rawStatus === "rejected",
+          reportedBy: record.reportedby || "",
           _idx: idx,
         };
-      });
+      }).filter((t) => !t.rejected);
     }
 
     function splitUrls(raw) {
@@ -965,6 +972,9 @@
     }
 
     function renderFlagRow(task) {
+      if (task.pending) {
+        return `<div data-pending-row class="no-print flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-violet-900"><i data-lucide="hourglass" class="w-4 h-4"></i><span class="font-semibold">Waiting for approval</span>${task.reportedBy ? `<span class="text-slate-500">reported by ${escapeHtml(task.reportedBy)}</span>` : ""}</div>`;
+      }
       const flag = flagFor(task);
       const isDone = task.status === "Done";
       const editable = Boolean(APPS_SCRIPT_URL) && !isDone;
@@ -1328,7 +1338,7 @@
                     const prioStyle = PRIORITY_META[task.priority] || PRIORITY_META.Normal;
                     return `
                       <article data-task-id="${escapeAttr(task.id)}" class="scroll-mt-28 rounded-2xl border p-5 transition shadow-2xs ${
-                        isDone ? "bg-slate-50/90 border-slate-200" : "bg-white border-slate-200"
+                        isDone ? "bg-slate-50/90 border-slate-200" : task.pending ? "bg-violet-50/40 border-violet-300 border-dashed" : "bg-white border-slate-200"
                       }">
                         <div class="flex items-start gap-4">
                           <div class="mt-0.5 w-8 h-8 rounded-full flex items-center justify-center shrink-0 border ${
@@ -1348,9 +1358,9 @@
                                 ${escapeHtml(task.department)}
                               </span>
                               <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${prioStyle}">${escapeHtml(task.priority)}</span>
-                              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                isDone ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
-                              }">${isDone ? "COMPLETED" : "OPEN"}</span>
+                              <span ${task.pending ? "data-pending-badge" : ""} class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                isDone ? "bg-emerald-100 text-emerald-800" : task.pending ? "bg-violet-100 text-violet-900 border border-violet-300" : "bg-amber-100 text-amber-900"
+                              }">${isDone ? "COMPLETED" : task.pending ? "PENDING" : "OPEN"}</span>
                               <button type="button" data-copy-task="${escapeAttr(task.id)}" title="Copy link to this task" class="no-print ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition">
                                 <i data-lucide="link" class="w-3.5 h-3.5"></i> Link
                               </button>
@@ -1610,7 +1620,7 @@
           const doneSuffix = t.status === "Done" && t.completedAt ? ` (Completed: ${t.completedAt})` : "";
           const fl = flagFor(t);
           const taskMark = fl.on ? ` | TASK CREATED${fl.sched ? ` (scheduled ${fl.sched})` : ""}` : "";
-          return `[${t.status === "Done" ? "COMPLETED" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${taskMark}${doneSuffix}`;
+          return `[${t.status === "Done" ? "COMPLETED" : t.pending ? "PENDING" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${taskMark}${doneSuffix}`;
         }),
       ];
       document.getElementById("report-text").textContent = lines.join("\n");
