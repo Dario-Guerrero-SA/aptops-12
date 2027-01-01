@@ -168,13 +168,18 @@
       "Lift",
       "Storage",
     ];
-    const DEPARTMENTS = ["Maintenance", "Cleaning", "Purchases", "Operations", "Other"];
+    const DEPARTMENTS = ["Maintenance", "Cleaning", "Purchases", "Operations", "Mario", "Windows", "Other"];
+    // What people read on screen; the internal name (used in the sheet and in the filters) stays as it is.
+    const DEPT_LABEL = { Mario: "Mário's team", Windows: "Windows · Francisco" };
+    const deptLabel = (d) => DEPT_LABEL[d] || d;
 
     const DEPT_META = {
       Maintenance: { icon: "wrench", pill: "bg-amber-50 text-amber-900 border-amber-200", dot: "bg-amber-500" },
       Cleaning: { icon: "sparkles", pill: "bg-sky-50 text-sky-900 border-sky-200", dot: "bg-sky-500" },
       Purchases: { icon: "shopping-bag", pill: "bg-violet-50 text-violet-900 border-violet-200", dot: "bg-violet-500" },
       Operations: { icon: "clipboard-list", pill: "bg-emerald-50 text-emerald-900 border-emerald-200", dot: "bg-emerald-500" },
+      Mario: { icon: "hard-hat", pill: "bg-teal-50 text-teal-900 border-teal-200", dot: "bg-teal-500" },
+      Windows: { icon: "app-window", pill: "bg-indigo-50 text-indigo-900 border-indigo-200", dot: "bg-indigo-500" },
       Other: { icon: "layers", pill: "bg-slate-100 text-slate-800 border-slate-200", dot: "bg-slate-500" },
     };
 
@@ -302,7 +307,9 @@
         const rawStatus = String(record.status || "").trim().toLowerCase();
         const deptRaw = record.department || "Other";
         const department = DEPARTMENTS.find((d) => d.toLowerCase() === deptRaw.toLowerCase())
-          || (/^(ops|operation|operaç|operac)/i.test(deptRaw.trim()) ? "Operations" : deptRaw || "Other");
+          || (/^(ops|operation|operaç|operac)/i.test(deptRaw.trim()) ? "Operations"
+            : /^m[aá]rio/i.test(deptRaw.trim()) ? "Mario"
+            : /^(janela|window|francisco)/i.test(deptRaw.trim()) ? "Windows" : deptRaw || "Other");
         return {
           id: record.id || `HH-${idx + 1}`,
           space: normalizeSpace(record.space),
@@ -316,6 +323,8 @@
           afterMedia: record.aftermedia || record.after || "",
           completedAt: record.completedat || record.completed || "",
           // Optional columns, created automatically by the Apps Script the first time someone flips the switch.
+          // Days the apartment must be empty (Mário's team and the like); blank or 0 = no need.
+          emptyDays: Math.max(0, Math.min(30, parseInt(record.emptydays, 10) || 0)),
           taskCreated: isYes(record.taskcreated),
           taskCreatedBy: record.taskcreatedby || "",
           taskCreatedAt: record.taskcreatedat || "",
@@ -692,7 +701,7 @@
         if (state.onlyNotes && !notes.length) return false;
         if (q) {
           const noteText = notes.map((n) => n.note).join(" ");
-          const hay = `${task.id} ${task.space} ${task.department} ${task.priority} ${task.title} ${task.notes} ${noteText}`.toLowerCase();
+          const hay = `${task.id} ${task.space} ${task.department} ${deptLabel(task.department)} ${task.priority} ${task.title} ${task.notes} ${noteText}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1247,7 +1256,7 @@
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }">
                       <i data-lucide="${meta.icon}" class="w-4 h-4"></i>
-                      <span>${escapeHtml(dept)}</span>
+                      <span>${escapeHtml(deptLabel(dept))}</span>
                       <span class="px-1.5 py-0.5 rounded-full text-xs ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"}">${count}</span>
                     </button>
                   `;
@@ -1355,8 +1364,9 @@
                               <span class="px-2 py-0.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(task.id)}</span>
                               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${deptMeta.pill}">
                                 <span class="w-1.5 h-1.5 rounded-full ${deptMeta.dot}"></span>
-                                ${escapeHtml(task.department)}
+                                ${escapeHtml(deptLabel(task.department))}
                               </span>
+                              ${task.emptyDays && !isDone ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-rose-50 text-rose-900 border-rose-200" title="This work needs the apartment without guests"><i data-lucide="door-open" class="w-3.5 h-3.5"></i>Needs apartment empty · ${task.emptyDays} day${task.emptyDays === 1 ? "" : "s"}</span>` : ""}
                               <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${prioStyle}">${escapeHtml(task.priority)}</span>
                               <span ${task.pending ? "data-pending-badge" : ""} class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                 isDone ? "bg-emerald-100 text-emerald-800" : task.pending ? "bg-violet-100 text-violet-900 border border-violet-300" : "bg-amber-100 text-amber-900"
@@ -1620,7 +1630,7 @@
           const doneSuffix = t.status === "Done" && t.completedAt ? ` (Completed: ${t.completedAt})` : "";
           const fl = flagFor(t);
           const taskMark = fl.on ? ` | TASK CREATED${fl.sched ? ` (scheduled ${fl.sched})` : ""}` : "";
-          return `[${t.status === "Done" ? "COMPLETED" : t.pending ? "PENDING" : "OPEN"}] ${t.id} | ${t.space} | ${t.department} | ${t.priority} | ${t.title}${taskMark}${doneSuffix}`;
+          return `[${t.status === "Done" ? "COMPLETED" : t.pending ? "PENDING" : "OPEN"}] ${t.id} | ${t.space} | ${deptLabel(t.department)} | ${t.priority} | ${t.title}${t.emptyDays && t.status !== "Done" ? ` (needs apartment empty ${t.emptyDays}d)` : ""}${taskMark}${doneSuffix}`;
         }),
       ];
       document.getElementById("report-text").textContent = lines.join("\n");
